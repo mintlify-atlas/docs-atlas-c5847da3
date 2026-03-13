@@ -1,0 +1,87 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "OpenCode Kiro Auth",
+  "projectDescription": "Multi-account AWS Kiro authentication plugin for OpenCode with intelligent quota rotation and Claude model access",
+  "theme": "palm",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Authentication",
+            "pages": [
+              "auth/overview",
+              "auth/builder-id",
+              "auth/identity-center",
+              "auth/kiro-cli-sync"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "config/overview",
+              "config/account-rotation",
+              "config/advanced-options"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/troubleshooting",
+              "advanced/local-development"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core",
+            "pages": [
+              "api/plugin",
+              "api/config",
+              "api/types"
+            ]
+          },
+          {
+            "group": "Functions",
+            "pages": [
+              "api/authorize-idc"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Multiple AWS authentication methods (Builder ID, IAM Identity Center, Kiro Desktop)",
+    "Automatic Kiro CLI session sync and import",
+    "Intelligent multi-account rotation based on quota usage",
+    "Native Claude thinking mode support with configurable budgets",
+    "Gradual context truncation with exponential backoff",
+    "High-performance SQLite-based account management"
+  ],
+  "publicApiSurface": [
+    "KiroOAuthPlugin - Main plugin instance",
+    "createKiroPlugin() - Plugin factory function",
+    "authorizeKiroIDC() - OAuth authorization for IAM Identity Center",
+    "KiroConfig - Configuration interface",
+    "ManagedAccount - Account data type",
+    "KiroAuthMethod - Authentication method type ('idc' | 'desktop')",
+    "KiroRegion - AWS region type",
+    "KiroAuthDetails - Authentication details interface"
+  ]
+}

@@ -1,0 +1,295 @@
+---
+title: Account Rotation Strategies
+description: Configure how the plugin selects and rotates between multiple AWS Kiro accounts
+---
+
+When you have multiple AWS accounts authenticated with the Kiro plugin, you can configure how the plugin selects which account to use for each request. The plugin supports three rotation strategies, each optimized for different use cases.
+
+## Strategy Overview
+
+The account selection strategy is configured via the `account_selection_strategy` option in `~/.config/opencode/kiro.json`:
+
+```json
+{
+  "account_selection_strategy": "lowest-usage"
+}
+```
+
+### Available Strategies
+
+<CardGroup cols={3}>
+  <Card title="Lowest Usage" icon="chart-line">
+    **Default** — Prioritizes the account with the least usage
+  </Card>
+  <Card title="Sticky" icon="thumbtack">
+    Uses the same account until it becomes unavailable
+  </Card>
+  <Card title="Round Robin" icon="circle-nodes">
+    Cycles through accounts in sequential order
+  </Card>
+</CardGroup>
+
+## Strategy Details
+
+<Tabs>
+  <Tab title="Lowest Usage">
+    ### Lowest Usage Strategy
+
+    **Value:** `lowest-usage`
+
+    **Default:** ✅ Yes
+
+    This strategy automatically selects the account with the lowest usage count, helping you maximize your available quota across multiple accounts.
+
+    #### How It Works
+
+    1. The plugin tracks usage for each account (`usedCount` field)
+    2. For each request, it selects the account with the lowest `usedCount`
+    3. If usage counts are equal, it selects the least recently used account
+    4. Automatically skips accounts that are rate-limited or unhealthy
+
+    #### When to Use
+
+    - **Multiple trial accounts** — Distribute usage evenly across accounts
+    - **Quota management** — Maximize total available quota
+    - **Production environments** — Ensure consistent availability
+    - **Default choice** — Best for most users
+
+    #### Configuration Example
+
+    ```json
+    {
+      "account_selection_strategy": "lowest-usage",
+      "usage_tracking_enabled": true
+    }
+    ```
+
+    <Tip>
+    This strategy requires `usage_tracking_enabled: true` (default) to track usage counts accurately.
+    </Tip>
+
+    #### Implementation Details
+
+    The plugin sorts available accounts by:
+    ```typescript
+    (a, b) => (a.usedCount || 0) - (b.usedCount || 0) || (a.lastUsed || 0) - (b.lastUsed || 0)
+    ```
+
+    This ensures:
+    - Accounts with lower usage are prioritized
+    - When usage is equal, least recently used account wins
+    - Rate-limited and unhealthy accounts are excluded
+
+  </Tab>
+  <Tab title="Sticky">
+    ### Sticky Strategy
+
+    **Value:** `sticky`
+
+    **Default:** ❌ No
+
+    This strategy uses the same account repeatedly until it becomes unavailable (rate-limited, unhealthy, or expired). Only then does it switch to another account.
+
+    #### How It Works
+
+    1. Selects an account and maintains a cursor position
+    2. Continues using the same account for all requests
+    3. Only switches when the current account becomes unavailable
+    4. Falls back to the first available account after switching
+
+    #### When to Use
+
+    - **Single account workflows** — You primarily use one account
+    - **Consistent sessions** — Prefer maintaining conversation state with one account
+    - **Debugging** — Easier to track requests to a single account
+    - **Minimal switching** — Reduce overhead of account rotation
+
+    #### Configuration Example
+
+    ```json
+    {
+      "account_selection_strategy": "sticky"
+    }
+    ```
+
+    #### Implementation Details
+
+    ```typescript
+    selected = available.find((_, i) => i === this.cursor) || available[0]
+    ```
+
+    The cursor position is only updated when:
+    - The current account becomes unavailable
+    - You manually switch accounts
+
+    <Warning>
+    This strategy may exhaust a single account's quota quickly if you have multiple accounts available.
+    </Warning>
+
+  </Tab>
+  <Tab title="Round Robin">
+    ### Round Robin Strategy
+
+    **Value:** `round-robin`
+
+    **Default:** ❌ No
+
+    This strategy cycles through your accounts in sequential order, distributing requests evenly regardless of usage patterns.
+
+    #### How It Works
+
+    1. Maintains a cursor that points to the current account
+    2. After each request, advances the cursor to the next account
+    3. Wraps around to the first account after reaching the end
+    4. Automatically skips unavailable accounts
+
+    #### When to Use
+
+    - **Load distribution** — Spread requests evenly across accounts
+    - **Fair usage** — Ensure all accounts are used equally
+    - **Testing** — Verify all accounts work correctly
+    - **Simple rotation** — Predictable account switching pattern
+
+    #### Configuration Example
+
+    ```json
+    {
+      "account_selection_strategy": "round-robin"
+    }
+    ```
+
+    #### Implementation Details
+
+    ```typescript
+    selected = available[this.cursor % available.length]
+    this.cursor = (this.cursor + 1) % available.length
+    ```
+
+    The cursor automatically advances after each selection, ensuring every account gets used in turn.
+
+    <Info>
+    Unlike `lowest-usage`, this strategy doesn't consider actual usage counts—it simply rotates through accounts sequentially.
+    </Info>
+
+  </Tab>
+</Tabs>
+
+## Account Health and Availability
+
+All strategies automatically handle account health:
+
+### Healthy Accounts
+
+An account is considered **available** when:
+- `isHealthy: true`
+- Not currently rate-limited (`rateLimitResetTime` has passed)
+- Token is valid or can be refreshed
+
+### Unhealthy Accounts
+
+Accounts are marked **unhealthy** when:
+- **Permanent errors**: Access denied, invalid credentials, expired tokens
+- **Temporary errors**: Network issues, service errors (with automatic recovery)
+
+### Recovery Behavior
+
+For temporary failures:
+1. Account is marked unhealthy
+2. `failCount` is incremented
+3. If `failCount < 10`, account can recover after `recoveryTime`
+4. If `failCount >= 10`, account requires manual intervention
+
+<Warning>
+**Permanent errors** (e.g., `AccessDeniedException`) immediately set `failCount = 10` and disable automatic recovery.
+</Warning>
+
+## Usage Tracking
+
+The plugin tracks usage for each account:
+
+```typescript
+interface ManagedAccount {
+  usedCount?: number    // Number of requests made
+  limitCount?: number   // API quota limit (if available)
+  lastUsed?: number     // Timestamp of last use
+}
+```
+
+Usage data is:
+- **Persisted** to `~/.config/opencode/kiro.db`
+- **Updated** after each successful request
+- **Used** by the `lowest-usage` strategy for selection
+- **Displayed** in toast notifications (when enabled)
+
+## Rate Limit Handling
+
+When an account is rate-limited:
+
+1. Account's `rateLimitResetTime` is set
+2. Account is excluded from selection until reset time passes
+3. Plugin automatically waits if all accounts are rate-limited
+4. Toast notification shows wait time: "All accounts rate-limited. Waiting 30s..."
+
+### Example Rate Limit Response
+
+```json
+{
+  "rate_limit_retry_delay_ms": 5000,
+  "rate_limit_max_retries": 3
+}
+```
+
+See [Advanced Options](/config/advanced-options) for rate limit configuration.
+
+## Complete Configuration Example
+
+Here's a complete example combining account rotation with related settings:
+
+```json
+{
+  "account_selection_strategy": "lowest-usage",
+  "usage_tracking_enabled": true,
+  "auto_sync_kiro_cli": true,
+  "rate_limit_retry_delay_ms": 5000,
+  "rate_limit_max_retries": 3,
+  "max_request_iterations": 20
+}
+```
+
+## Troubleshooting
+
+### All accounts are unhealthy
+
+**Error**: `All accounts are unhealthy or rate-limited`
+
+**Solutions**:
+1. Check account tokens: Run `opencode auth login`
+2. Wait for rate limits: The plugin shows countdown in toast
+3. Verify account credentials: Check `~/.config/opencode/kiro.db`
+4. Enable logging: Set `enable_log_api_request: true`
+
+### Accounts not rotating
+
+**Check**:
+1. Confirm `account_selection_strategy` is set correctly
+2. Verify multiple accounts exist: Check `kiro.db`
+3. Enable usage tracking: `usage_tracking_enabled: true`
+4. Check account health: Review `unhealthyReason` fields
+
+### Usage counts not updating
+
+**Solutions**:
+1. Enable usage tracking: `usage_tracking_enabled: true`
+2. Check database permissions: `~/.config/opencode/kiro.db`
+3. Verify API responses: Enable `enable_log_api_request`
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Advanced Options" icon="sliders" href="/config/advanced-options">
+    Configure rate limiting, timeouts, and token management
+  </Card>
+  <Card title="Authentication Guide" icon="key" href="/auth/overview">
+    Learn how to add and manage multiple accounts
+  </Card>
+</CardGroup>

@@ -1,0 +1,105 @@
+---
+title: Authentication Overview
+description: Learn about the three authentication methods available for Kiro Auth
+---
+
+The OpenCode Kiro Auth plugin supports three authentication methods for accessing AWS Kiro (CodeWhisperer) services. Each method provides access to Claude Sonnet, Haiku, and Opus models with trial quotas.
+
+## Available Authentication Methods
+
+<CardGroup cols={2}>
+  <Card title="AWS Builder ID" icon="aws" href="/auth/builder-id">
+    Quick authentication with your AWS Builder ID for individual developers
+  </Card>
+  
+  <Card title="IAM Identity Center" icon="building" href="/auth/identity-center">
+    Enterprise SSO authentication using your organization's Identity Center
+  </Card>
+  
+  <Card title="Kiro CLI Sync" icon="terminal" href="/auth/kiro-cli-sync">
+    Automatically import sessions from your local kiro-cli installation
+  </Card>
+</CardGroup>
+
+## When to Use Each Method
+
+### AWS Builder ID
+
+Best for individual developers who want quick access without organizational setup:
+
+- No organizational SSO required
+- Simple device-code OAuth flow
+- Personal AWS Builder ID account
+- Default option when no Start URL is provided
+
+### IAM Identity Center (SSO)
+
+Best for enterprise users with organizational AWS accounts:
+
+- Uses your company's IAM Identity Center
+- Requires a Start URL (e.g., `https://your-company.awsapps.com/start`)
+- May require a profile ARN for Q Developer/CodeWhisperer APIs
+- Integrates with existing AWS organizational policies
+
+### Kiro CLI Sync
+
+Best for users already authenticated with `kiro-cli`:
+
+- Automatically imports tokens from `kiro-cli` database
+- No manual authentication needed in OpenCode
+- Supports both Builder ID and Identity Center sessions
+- Bidirectional sync keeps tokens up-to-date
+
+## Authentication Storage
+
+All authentication credentials are stored securely in a local SQLite database:
+
+**Linux/macOS:**
+```bash
+~/.config/opencode/kiro.db
+~/.config/opencode/kiro.json  # Configuration
+```
+
+**Windows:**
+```powershell
+%APPDATA%\opencode\kiro.db
+%APPDATA%\opencode\kiro.json  # Configuration
+```
+
+<Note>
+The plugin stores tokens, client credentials, and account metadata. Never share or commit these files to version control.
+</Note>
+
+## Quick Start
+
+Choose your preferred authentication method:
+
+<Steps>
+  <Step title="Choose a method">
+    Select from AWS Builder ID, IAM Identity Center, or Kiro CLI Sync based on your needs
+  </Step>
+  
+  <Step title="Authenticate">
+    Run `opencode auth login` and select **Other**, then type `kiro`
+  </Step>
+  
+  <Step title="Complete the flow">
+    Follow the prompts for your chosen authentication method
+  </Step>
+</Steps>
+
+<Warning>
+The TUI `/connect` flow may not display plugin OAuth prompts for Start URL and region inputs. Use `opencode auth login` instead for IAM Identity Center authentication.
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="AWS Builder ID Setup" icon="user" href="/auth/builder-id">
+    Get started with Builder ID authentication
+  </Card>
+  
+  <Card title="Identity Center Setup" icon="building" href="/auth/identity-center">
+    Configure enterprise SSO authentication
+  </Card>
+</CardGroup>

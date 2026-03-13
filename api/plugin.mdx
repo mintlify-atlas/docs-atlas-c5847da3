@@ -1,0 +1,125 @@
+---
+title: Plugin API
+description: Main plugin exports and initialization functions
+---
+
+## KiroOAuthPlugin
+
+The primary export of the Kiro Auth plugin. This is a pre-configured instance of the plugin using the default `'kiro'` provider ID.
+
+```typescript
+export const KiroOAuthPlugin = createKiroPlugin('kiro')
+```
+
+### Usage
+
+Add the plugin to your OpenCode configuration:
+
+```typescript
+import { KiroOAuthPlugin } from '@opencode/plugin-kiro-auth'
+
+export default {
+  plugins: [KiroOAuthPlugin]
+}
+```
+
+### Plugin Structure
+
+The plugin returns an object with the following structure:
+
+<ResponseField name="auth" type="object" required>
+  Authentication configuration object
+  
+  <ResponseField name="provider" type="string" required>
+    The provider ID (default: `'kiro'`)
+  </ResponseField>
+  
+  <ResponseField name="loader" type="function" required>
+    Async function that initializes authentication and returns the auth configuration
+    
+    **Returns:**
+    <ResponseField name="apiKey" type="string">
+      Empty string (authentication handled via fetch)
+    </ResponseField>
+    
+    <ResponseField name="baseURL" type="string">
+      The Kiro API base URL for the configured region
+    </ResponseField>
+    
+    <ResponseField name="fetch" type="function">
+      Custom fetch function that handles request authentication and account management
+    </ResponseField>
+  </ResponseField>
+  
+  <ResponseField name="methods" type="KiroAuthMethod[]" required>
+    Array of available authentication methods (e.g., `['idc', 'desktop']`)
+  </ResponseField>
+</ResponseField>
+
+---
+
+## createKiroPlugin
+
+Factory function that creates a Kiro Auth plugin instance with a custom provider ID.
+
+```typescript
+export const createKiroPlugin = (id: string) => 
+  async ({ client, directory }: any) => {
+    // ... plugin initialization
+  }
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The provider ID for the plugin. This identifier is used by OpenCode to reference the authentication provider.
+</ParamField>
+
+### Returns
+
+Returns an async function that accepts plugin context and returns the plugin configuration.
+
+<ResponseField name="plugin" type="function">
+  Async function that initializes and returns the plugin configuration
+  
+  **Parameters:**
+  <ParamField path="client" type="any" required>
+    OpenCode client instance for UI interactions
+  </ParamField>
+  
+  <ParamField path="directory" type="string" required>
+    Plugin directory path for loading configuration
+  </ParamField>
+  
+  **Returns:** Promise resolving to the plugin configuration object
+</ResponseField>
+
+### Usage
+
+Create a custom plugin instance with a different provider ID:
+
+```typescript
+import { createKiroPlugin } from '@opencode/plugin-kiro-auth'
+
+const MyCustomKiroPlugin = createKiroPlugin('my-kiro')
+
+export default {
+  plugins: [MyCustomKiroPlugin]
+}
+```
+
+### Initialization Process
+
+When the plugin is initialized, it:
+
+1. Loads configuration from the plugin directory
+2. Initializes account cache and repository
+3. Creates auth handler with configured account selection strategy
+4. Sets up request handler for API calls
+5. Returns authentication provider configuration
+
+### Related
+
+- [Configuration API](/api/config) - Configure plugin behavior
+- [Type Reference](/api/types) - Type definitions used by the plugin
+- [Configuration Guide](/config/overview) - Configuration options

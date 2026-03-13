@@ -1,0 +1,90 @@
+---
+title: "Introduction"
+description: "Multi-account AWS Kiro authentication plugin for OpenCode with intelligent quota rotation and Claude model access"
+---
+
+<img
+  className="block"
+  src="https://media.brand.dev/288cc7c4-5cef-4376-950b-bdf0083eedae.png"
+  alt="OpenCode Kiro Auth"
+  style={{ maxWidth: '120px', marginBottom: '2rem' }}
+/>
+
+# Welcome to OpenCode Kiro Auth
+
+OpenCode Kiro Auth is a powerful plugin that brings AWS Kiro (CodeWhisperer) authentication to OpenCode, providing seamless access to Claude Sonnet, Haiku, and Opus models with substantial trial quotas. Say goodbye to hitting Claude API limits—leverage AWS Kiro's generous free tier with intelligent multi-account rotation.
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Multiple Auth Methods" icon="key">
+    Supports AWS Builder ID, IAM Identity Center (SSO), and Kiro Desktop authentication with automatic session sync
+  </Card>
+  <Card title="Smart Account Rotation" icon="rotate">
+    Intelligent multi-account management prioritizing accounts with the lowest quota usage
+  </Card>
+  <Card title="Claude Thinking Mode" icon="brain">
+    Native support for Claude's reasoning capabilities with configurable thinking budgets
+  </Card>
+  <Card title="Auto-Recovery" icon="shield">
+    Exponential backoff for rate limits, automatic token refresh, and gradual context truncation
+  </Card>
+  <Card title="Kiro CLI Sync" icon="sync">
+    Automatically imports and synchronizes active sessions from your local Kiro CLI database
+  </Card>
+  <Card title="High Performance" icon="bolt">
+    Efficient SQLite-based account and usage management for fast, reliable operations
+  </Card>
+</CardGroup>
+
+## Supported Models
+
+Access a comprehensive suite of Claude models through AWS Kiro:
+
+- **Claude Sonnet 4.5 & 4.6** — Balanced performance and capability
+- **Claude Haiku 4.5** — Fast, lightweight responses
+- **Claude Opus 4.5 & 4.6** — Maximum reasoning power
+- **Thinking Modes** — Extended reasoning with configurable budgets (8K, 16K, 32K tokens)
+- **Extended Context** — 1M context window variants for Sonnet and Opus
+- **Qwen3 Coder 480B** — Specialized coding model
+
+## Quick Links
+
+<CardGroup cols={2}>
+  <Card title="Get Started" icon="rocket" href="/installation">
+    Install the plugin and configure your first account
+  </Card>
+  <Card title="Authentication Guide" icon="lock" href="/auth/overview">
+    Learn about different authentication methods
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/config/overview">
+    Customize account rotation and advanced settings
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/plugin">
+    Explore the plugin's public API
+  </Card>
+</CardGroup>
+
+## How It Works
+
+OpenCode Kiro Auth acts as an authentication middleware for OpenCode, managing multiple AWS Kiro accounts and routing requests intelligently:
+
+1. **Authenticate** — Log in with AWS Builder ID, IAM Identity Center, or sync from Kiro CLI
+2. **Rotate** — Plugin selects the best account based on quota usage and health
+3. **Request** — API calls are routed through the selected account with automatic retry logic
+4. **Track** — Usage is monitored and accounts are rotated to maximize free tier benefits
+
+<Note>
+This plugin is designed for learning and educational purposes. It's an independent implementation and is not affiliated with, endorsed by, or supported by Amazon Web Services (AWS) or Anthropic.
+</Note>
+
+## Community & Support
+
+<CardGroup cols={2}>
+  <Card title="GitHub Repository" icon="github" href="https://github.com/tickernelz/opencode-kiro-auth">
+    View source code and contribute
+  </Card>
+  <Card title="Troubleshooting" icon="life-ring" href="/advanced/troubleshooting">
+    Common issues and solutions
+  </Card>
+</CardGroup>

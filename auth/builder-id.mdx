@@ -1,0 +1,227 @@
+---
+title: AWS Builder ID
+description: Authenticate with AWS Builder ID using device-code OAuth flow
+---
+
+AWS Builder ID provides quick, personal authentication for individual developers. The plugin uses the standard OAuth device-code flow to obtain access tokens.
+
+## Authentication Flow
+
+<Steps>
+  <Step title="Start authentication">
+    Run the following command:
+    
+    ```bash
+    opencode auth login
+    ```
+    
+    Select **Other**, type `kiro`, and press Enter.
+  </Step>
+  
+  <Step title="Leave Start URL blank">
+    When prompted for "IAM Identity Center Start URL", press Enter without typing anything:
+    
+    ```
+    IAM Identity Center Start URL (leave blank for AWS Builder ID):
+    [Press Enter]
+    ```
+    
+    You can also press Enter for the region prompt to use the default (`us-east-1`).
+  </Step>
+  
+  <Step title="Complete device authorization">
+    The plugin will register a client and initiate device authorization. A browser window will open automatically to the AWS verification page.
+    
+    If the browser doesn't open, copy the URL and user code from the terminal:
+    
+    ```
+    Open the verification URL and complete sign-in.
+    Code: ABCD-EFGH
+    ```
+  </Step>
+  
+  <Step title="Enter the user code">
+    On the AWS verification page, enter the user code displayed in your terminal and authorize the application.
+  </Step>
+  
+  <Step title="Wait for token polling">
+    The plugin polls the token endpoint automatically. Once you complete authorization in the browser, the tokens are retrieved and stored.
+    
+    ```
+    ✓ Authentication successful
+    ```
+  </Step>
+</Steps>
+
+## How It Works
+
+The device-code OAuth flow involves two phases:
+
+### Phase 1: Client Registration & Device Authorization
+
+The plugin registers an OIDC client and requests a device code:
+
+```typescript
+// From oauth-idc.ts:28-76
+const registerResponse = await fetch(`${ssoOIDCEndpoint}/client/register`, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'User-Agent': KIRO_CONSTANTS.USER_AGENT
+  },
+  body: JSON.stringify({
+    clientName: 'Kiro IDE',
+    clientType: 'public',
+    scopes: KIRO_AUTH_SERVICE.SCOPES,
+    grantTypes: ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token']
+  })
+})
+
+const { clientId, clientSecret } = await registerResponse.json()
+
+const deviceAuthResponse = await fetch(`${ssoOIDCEndpoint}/device_authorization`, {
+  method: 'POST',
+  body: JSON.stringify({
+    clientId,
+    clientSecret,
+    startUrl: effectiveStartUrl
+  })
+})
+```
+
+Required scopes:
+```typescript
+[
+  'codewhisperer:completions',
+  'codewhisperer:analysis',
+  'codewhisperer:conversations',
+  'codewhisperer:transformations',
+  'codewhisperer:taskassist'
+]
+```
+
+### Phase 2: Token Polling
+
+The plugin polls the token endpoint at intervals until authorization is complete:
+
+```typescript
+// From oauth-idc.ts:119-199
+while (attempts < maxAttempts) {
+  await new Promise((resolve) => setTimeout(resolve, currentInterval))
+  
+  const tokenResponse = await fetch(`${ssoOIDCEndpoint}/token`, {
+    method: 'POST',
+    body: JSON.stringify({
+      clientId,
+      clientSecret,
+      deviceCode,
+      grantType: 'urn:ietf:params:oauth:grant-type:device_code'
+    })
+  })
+  
+  const tokenData = await tokenResponse.json()
+  
+  if (tokenData.error === 'authorization_pending') {
+    continue  // Keep polling
+  }
+  
+  if (tokenData.error === 'slow_down') {
+    currentInterval += 5000  // Increase interval
+    continue
+  }
+  
+  if (tokenData.access_token && tokenData.refresh_token) {
+    // Success! Store tokens
+    return {
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token,
+      expiresAt: Date.now() + (tokenData.expires_in * 1000)
+    }
+  }
+}
+```
+
+## OAuth Endpoints
+
+The plugin uses AWS SSO OIDC endpoints in the specified region (default: `us-east-1`):
+
+```typescript
+// SSO OIDC base URL
+https://oidc.{region}.amazonaws.com
+
+// Endpoints:
+// - /client/register
+// - /device_authorization
+// - /token
+```
+
+Builder ID Start URL:
+```
+https://view.awsapps.com/start
+```
+
+<Note>
+When no custom Start URL is provided, the plugin defaults to the AWS Builder ID portal. The verification page opens directly to `verificationUriComplete`, which pre-fills the user code.
+</Note>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Browser doesn't open automatically">
+    Copy the verification URL from the terminal output and open it manually:
+    
+    ```
+    https://device.sso.us-east-1.amazonaws.com/?user_code=ABCD-EFGH
+    ```
+    
+    Enter the user code displayed in the terminal.
+  </Accordion>
+  
+  <Accordion title="Error: Device code has expired">
+    Device codes expire after 10 minutes (600 seconds) by default. Restart the authentication process:
+    
+    ```bash
+    opencode auth login
+    ```
+  </Accordion>
+  
+  <Accordion title="Error: Authorization was denied by the user">
+    This occurs if you click "Cancel" or "Deny" on the authorization page. Restart the flow and click "Authorize" instead.
+  </Accordion>
+  
+  <Accordion title="Token polling timed out">
+    The plugin polls for the duration specified in `expiresIn` (default 600 seconds). If you don't complete authorization in time, restart:
+    
+    ```bash
+    opencode auth login
+    ```
+  </Accordion>
+  
+  <Accordion title="Error: slow_down">
+    The plugin automatically handles this by increasing the polling interval by 5 seconds. No action needed.
+  </Accordion>
+</AccordionGroup>
+
+## Configuration
+
+You can configure the default region in `~/.config/opencode/kiro.json`:
+
+```json
+{
+  "idc_region": "us-west-2"
+}
+```
+
+Supported regions include `us-east-1`, `us-west-2`, `eu-west-1`, and [others](https://docs.aws.amazon.com/general/latest/gr/sso.html).
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="IAM Identity Center" icon="building" href="/auth/identity-center">
+    Switch to enterprise SSO authentication
+  </Card>
+  
+  <Card title="Kiro CLI Sync" icon="terminal" href="/auth/kiro-cli-sync">
+    Enable automatic session import from kiro-cli
+  </Card>
+</CardGroup>

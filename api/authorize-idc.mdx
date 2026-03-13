@@ -1,0 +1,263 @@
+---
+title: "authorizeKiroIDC()"
+description: "Initiate OAuth device code authorization flow for AWS Builder ID"
+---
+
+## Overview
+
+`authorizeKiroIDC()` initiates the OAuth 2.0 device code authorization flow for AWS Builder ID authentication. This function registers a client with AWS SSO OIDC and obtains device authorization codes that you can use to authenticate users.
+
+The device code flow is designed for applications that cannot use a browser-based redirect flow. It provides a verification URL and user code that the user enters in their browser to authorize your application.
+
+## Function Signature
+
+```typescript
+export async function authorizeKiroIDC(
+  region?: KiroRegion,
+  startUrl?: string
+): Promise<KiroIDCAuthorization>
+```
+
+## Parameters
+
+<ParamField path="region" type="KiroRegion" optional>
+  The AWS region for the SSO OIDC endpoint. If not provided, defaults to `us-east-1`.
+</ParamField>
+
+<ParamField path="startUrl" type="string" optional>
+  The AWS SSO start URL. If not provided, defaults to `https://view.awsapps.com/start` (AWS Builder ID).
+</ParamField>
+
+## Return Type
+
+Returns a `Promise` that resolves to a `KiroIDCAuthorization` object containing the authorization details:
+
+```typescript
+interface KiroIDCAuthorization {
+  verificationUrl: string
+  verificationUriComplete: string
+  userCode: string
+  deviceCode: string
+  clientId: string
+  clientSecret: string
+  interval: number
+  expiresIn: number
+  region: KiroRegion
+  startUrl: string
+}
+```
+
+<ResponseField name="verificationUrl" type="string" required>
+  The URL where users should navigate to enter their user code.
+</ResponseField>
+
+<ResponseField name="verificationUriComplete" type="string" required>
+  A complete URL that includes the user code, allowing one-click authorization.
+</ResponseField>
+
+<ResponseField name="userCode" type="string" required>
+  The code that users must enter at the verification URL to authorize the device.
+</ResponseField>
+
+<ResponseField name="deviceCode" type="string" required>
+  The device code used to poll for token completion. Pass this to `pollKiroIDCToken()`.
+</ResponseField>
+
+<ResponseField name="clientId" type="string" required>
+  The OAuth client ID registered with AWS SSO OIDC.
+</ResponseField>
+
+<ResponseField name="clientSecret" type="string" required>
+  The OAuth client secret for token requests.
+</ResponseField>
+
+<ResponseField name="interval" type="number" required>
+  The minimum number of seconds to wait between polling attempts. Defaults to 5 seconds.
+</ResponseField>
+
+<ResponseField name="expiresIn" type="number" required>
+  The number of seconds until the device code expires. Defaults to 600 seconds (10 minutes).
+</ResponseField>
+
+<ResponseField name="region" type="KiroRegion" required>
+  The AWS region used for this authorization.
+</ResponseField>
+
+<ResponseField name="startUrl" type="string" required>
+  The AWS SSO start URL used for this authorization.
+</ResponseField>
+
+## Usage Example
+
+```typescript
+import { authorizeKiroIDC, pollKiroIDCToken } from '@kiro/auth'
+
+async function authenticateWithBuilderID() {
+  try {
+    // Step 1: Initiate device authorization
+    const authorization = await authorizeKiroIDC('us-east-1')
+    
+    // Step 2: Display the user code and verification URL to the user
+    console.log(`Go to: ${authorization.verificationUrl}`)
+    console.log(`Enter code: ${authorization.userCode}`)
+    
+    // Or use the complete URL for one-click authorization
+    console.log(`Or visit: ${authorization.verificationUriComplete}`)
+    
+    // Step 3: Poll for token completion
+    const tokenResult = await pollKiroIDCToken(
+      authorization.clientId,
+      authorization.clientSecret,
+      authorization.deviceCode,
+      authorization.interval,
+      authorization.expiresIn,
+      authorization.region
+    )
+    
+    console.log('Authentication successful!')
+    console.log(`Email: ${tokenResult.email}`)
+    console.log(`Access token expires at: ${new Date(tokenResult.expiresAt)}`)
+    
+    // Store the tokens securely
+    // tokenResult.accessToken
+    // tokenResult.refreshToken
+    
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message.includes('expired')) {
+        console.error('Authorization expired. Please try again.')
+      } else if (error.message.includes('denied')) {
+        console.error('Authorization was denied.')
+      } else {
+        console.error('Authentication failed:', error.message)
+      }
+    }
+  }
+}
+```
+
+## Error Handling
+
+`authorizeKiroIDC()` throws errors in the following scenarios:
+
+- **Client registration failure**: The initial OAuth client registration with AWS SSO OIDC fails.
+- **Missing credentials**: The registration response is missing `clientId` or `clientSecret`.
+- **Device authorization failure**: The device authorization request fails.
+- **Missing required fields**: The authorization response is missing `deviceCode`, `userCode`, or verification URLs.
+- **Network errors**: Fetch requests fail due to network issues.
+
+All errors are thrown as `Error` objects with descriptive messages.
+
+## Related Functions
+
+### pollKiroIDCToken()
+
+After obtaining authorization details from `authorizeKiroIDC()`, use `pollKiroIDCToken()` to wait for the user to complete authorization and retrieve access tokens.
+
+```typescript
+export async function pollKiroIDCToken(
+  clientId: string,
+  clientSecret: string,
+  deviceCode: string,
+  interval: number,
+  expiresIn: number,
+  region: KiroRegion
+): Promise<KiroIDCTokenResult>
+```
+
+#### Parameters
+
+<ParamField path="clientId" type="string" required>
+  The OAuth client ID from `KiroIDCAuthorization`.
+</ParamField>
+
+<ParamField path="clientSecret" type="string" required>
+  The OAuth client secret from `KiroIDCAuthorization`.
+</ParamField>
+
+<ParamField path="deviceCode" type="string" required>
+  The device code from `KiroIDCAuthorization`.
+</ParamField>
+
+<ParamField path="interval" type="number" required>
+  The polling interval in seconds from `KiroIDCAuthorization`.
+</ParamField>
+
+<ParamField path="expiresIn" type="number" required>
+  The expiration time in seconds from `KiroIDCAuthorization`.
+</ParamField>
+
+<ParamField path="region" type="KiroRegion" required>
+  The AWS region from `KiroIDCAuthorization`.
+</ParamField>
+
+#### Return Type
+
+Returns a `Promise` that resolves to a `KiroIDCTokenResult` object:
+
+```typescript
+interface KiroIDCTokenResult {
+  refreshToken: string
+  accessToken: string
+  expiresAt: number
+  email: string
+  clientId: string
+  clientSecret: string
+  region: KiroRegion
+  authMethod: 'idc'
+}
+```
+
+<ResponseField name="refreshToken" type="string" required>
+  The OAuth refresh token for obtaining new access tokens.
+</ResponseField>
+
+<ResponseField name="accessToken" type="string" required>
+  The OAuth access token for authenticating API requests.
+</ResponseField>
+
+<ResponseField name="expiresAt" type="number" required>
+  The Unix timestamp (in milliseconds) when the access token expires.
+</ResponseField>
+
+<ResponseField name="email" type="string" required>
+  The user's email address. For Builder ID, this is `builder-id@aws.amazon.com`.
+</ResponseField>
+
+<ResponseField name="clientId" type="string" required>
+  The OAuth client ID for future token refresh operations.
+</ResponseField>
+
+<ResponseField name="clientSecret" type="string" required>
+  The OAuth client secret for future token refresh operations.
+</ResponseField>
+
+<ResponseField name="region" type="KiroRegion" required>
+  The AWS region for this authentication session.
+</ResponseField>
+
+<ResponseField name="authMethod" type="'idc'" required>
+  The authentication method used. Always `'idc'` for this flow.
+</ResponseField>
+
+#### Error Handling
+
+`pollKiroIDCToken()` handles several OAuth error responses:
+
+- **authorization_pending**: Continues polling (user hasn't authorized yet).
+- **slow_down**: Increases the polling interval by 5 seconds.
+- **expired_token**: Throws error - device code expired, restart authorization.
+- **access_denied**: Throws error - user denied authorization.
+- **Timeout**: Throws error if polling exceeds the `expiresIn` duration.
+
+## Device Code Flow
+
+The complete OAuth device code flow works as follows:
+
+1. **Client Registration**: `authorizeKiroIDC()` registers your application as an OAuth client with AWS SSO OIDC.
+2. **Device Authorization**: Obtains a device code and user code from the authorization server.
+3. **User Authorization**: The user visits the verification URL and enters the user code to authorize your application.
+4. **Token Polling**: `pollKiroIDCToken()` continuously polls the token endpoint until the user completes authorization or the device code expires.
+5. **Token Issuance**: Once authorized, the server returns access and refresh tokens.
+
+This flow is ideal for CLI tools, desktop applications, and other scenarios where traditional browser redirects are impractical.

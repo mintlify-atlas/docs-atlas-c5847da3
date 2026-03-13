@@ -1,0 +1,202 @@
+---
+title: Configuration API
+description: KiroConfig interface and configuration options
+---
+
+## KiroConfig
+
+The complete configuration interface for the Kiro Auth plugin. All configuration properties are validated using Zod schemas.
+
+```typescript
+export interface KiroConfig {
+  $schema?: string
+  idc_start_url?: string
+  idc_region?: KiroRegion
+  idc_profile_arn?: string
+  account_selection_strategy: AccountSelectionStrategy
+  default_region: KiroRegion
+  rate_limit_retry_delay_ms: number
+  rate_limit_max_retries: number
+  max_request_iterations: number
+  request_timeout_ms: number
+  token_expiry_buffer_ms: number
+  usage_sync_max_retries: number
+  auth_server_port_start: number
+  auth_server_port_range: number
+  usage_tracking_enabled: boolean
+  auto_sync_kiro_cli: boolean
+  enable_log_api_request: boolean
+}
+```
+
+## Configuration Properties
+
+### Schema Reference
+
+<ResponseField name="$schema" type="string">
+  Optional JSON schema reference for IDE autocompletion
+  
+  **Default:** None
+</ResponseField>
+
+### IDC Authentication
+
+<ResponseField name="idc_start_url" type="string">
+  AWS IAM Identity Center (IDC) start URL for SSO authentication. Must be a valid URL.
+  
+  **Default:** None  
+  **Validation:** Must be a valid URL format
+</ResponseField>
+
+<ResponseField name="idc_region" type="KiroRegion">
+  AWS region for IAM Identity Center. See [KiroRegion](/api/types#kiroregion) for valid values.
+  
+  **Default:** None
+</ResponseField>
+
+<ResponseField name="idc_profile_arn" type="string">
+  AWS profile ARN for IAM Identity Center authentication
+  
+  **Default:** None
+</ResponseField>
+
+### Account Management
+
+<ResponseField name="account_selection_strategy" type="AccountSelectionStrategy" required>
+  Strategy for selecting which account to use when multiple accounts are available.
+  
+  **Valid values:**
+  - `'sticky'` - Use the same account for all requests in a session
+  - `'round-robin'` - Rotate through accounts evenly
+  - `'lowest-usage'` - Select the account with the lowest usage
+  
+  **Default:** `'lowest-usage'`
+</ResponseField>
+
+<ResponseField name="default_region" type="KiroRegion" required>
+  Default AWS region for Kiro API requests. See [KiroRegion](/api/types#kiroregion) for valid values.
+  
+  **Default:** `'us-east-1'`
+</ResponseField>
+
+### Rate Limiting
+
+<ResponseField name="rate_limit_retry_delay_ms" type="number" required>
+  Delay in milliseconds before retrying a rate-limited request
+  
+  **Default:** `5000` (5 seconds)  
+  **Validation:** Must be between 1000 and 60000 (1-60 seconds)
+</ResponseField>
+
+<ResponseField name="rate_limit_max_retries" type="number" required>
+  Maximum number of retry attempts for rate-limited requests
+  
+  **Default:** `3`  
+  **Validation:** Must be between 0 and 10
+</ResponseField>
+
+### Request Handling
+
+<ResponseField name="max_request_iterations" type="number" required>
+  Maximum number of iterations for handling streaming responses
+  
+  **Default:** `20`  
+  **Validation:** Must be between 5 and 1000
+</ResponseField>
+
+<ResponseField name="request_timeout_ms" type="number" required>
+  Timeout in milliseconds for API requests
+  
+  **Default:** `120000` (2 minutes)  
+  **Validation:** Must be between 30000 and 600000 (30 seconds - 10 minutes)
+</ResponseField>
+
+### Token Management
+
+<ResponseField name="token_expiry_buffer_ms" type="number" required>
+  Time in milliseconds before token expiry to trigger a refresh
+  
+  **Default:** `300000` (5 minutes)  
+  **Validation:** Must be between 30000 and 300000 (30 seconds - 5 minutes)
+</ResponseField>
+
+### Usage Tracking
+
+<ResponseField name="usage_sync_max_retries" type="number" required>
+  Maximum retry attempts for syncing usage data
+  
+  **Default:** `3`  
+  **Validation:** Must be between 0 and 5
+</ResponseField>
+
+<ResponseField name="usage_tracking_enabled" type="boolean" required>
+  Enable or disable usage tracking for accounts
+  
+  **Default:** `true`
+</ResponseField>
+
+### Authentication Server
+
+<ResponseField name="auth_server_port_start" type="number" required>
+  Starting port number for the local OAuth callback server
+  
+  **Default:** `19847`  
+  **Validation:** Must be between 1024 and 65535
+</ResponseField>
+
+<ResponseField name="auth_server_port_range" type="number" required>
+  Number of ports to try if the starting port is unavailable
+  
+  **Default:** `10`  
+  **Validation:** Must be between 1 and 100
+</ResponseField>
+
+### Integration
+
+<ResponseField name="auto_sync_kiro_cli" type="boolean" required>
+  Automatically sync authentication with Kiro CLI
+  
+  **Default:** `true`
+</ResponseField>
+
+### Debugging
+
+<ResponseField name="enable_log_api_request" type="boolean" required>
+  Enable detailed logging for API requests (useful for debugging)
+  
+  **Default:** `false`
+</ResponseField>
+
+## Example Configuration
+
+```json
+{
+  "$schema": "https://opencode.ai/schemas/kiro-auth.json",
+  "idc_start_url": "https://my-org.awsapps.com/start",
+  "idc_region": "us-east-1",
+  "account_selection_strategy": "lowest-usage",
+  "default_region": "us-east-1",
+  "rate_limit_retry_delay_ms": 5000,
+  "rate_limit_max_retries": 3,
+  "max_request_iterations": 20,
+  "request_timeout_ms": 120000,
+  "token_expiry_buffer_ms": 300000,
+  "usage_sync_max_retries": 3,
+  "auth_server_port_start": 19847,
+  "auth_server_port_range": 10,
+  "usage_tracking_enabled": true,
+  "auto_sync_kiro_cli": true,
+  "enable_log_api_request": false
+}
+```
+
+## Configuration Loading
+
+Configuration is loaded from a `config.json` file in the plugin directory. The configuration is validated against the schema, and default values are applied for any missing properties.
+
+## Related
+
+- [Configuration Overview](/config/overview) - Configuration guide
+- [IDC Authentication](/auth/identity-center) - Setting up IDC authentication
+- [Account Selection](/config/account-rotation) - Account selection strategies
+- [Type Reference](/api/types) - Related type definitions

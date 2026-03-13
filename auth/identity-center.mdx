@@ -1,0 +1,269 @@
+---
+title: IAM Identity Center (SSO)
+description: Authenticate using your organization's IAM Identity Center with SSO
+---
+
+IAM Identity Center (formerly AWS SSO) allows enterprise users to authenticate using their organization's identity provider. This method requires a Start URL and may require a profile ARN.
+
+## Prerequisites
+
+- Your organization's IAM Identity Center Start URL (e.g., `https://your-company.awsapps.com/start`)
+- IAM Identity Center region (SSO OIDC region, typically `us-east-1`)
+- (Optional) AWS Q Developer/CodeWhisperer profile ARN
+
+<Note>
+If you use `kiro-cli` and have selected a profile once (`kiro-cli profile`), the plugin auto-detects the profile ARN from the `kiro-cli` database.
+</Note>
+
+## Authentication Flow
+
+<Steps>
+  <Step title="Start authentication">
+    Run the authentication command:
+    
+    ```bash
+    opencode auth login
+    ```
+    
+    Select **Other**, type `kiro`, and press Enter.
+  </Step>
+  
+  <Step title="Enter Start URL">
+    When prompted, enter your organization's IAM Identity Center Start URL:
+    
+    ```
+    IAM Identity Center Start URL (leave blank for AWS Builder ID):
+    https://your-company.awsapps.com/start
+    ```
+    
+    The URL must be a valid HTTPS URL ending in `/start`.
+  </Step>
+  
+  <Step title="Enter region">
+    Specify the IAM Identity Center region (SSO OIDC region):
+    
+    ```
+    IAM Identity Center region (sso_region) (leave blank for us-east-1):
+    us-east-1
+    ```
+    
+    Leave blank to use the default region (`us-east-1`).
+  </Step>
+  
+  <Step title="Complete device authorization">
+    A browser window opens to your organization's Identity Center sign-in page:
+    
+    ```
+    https://your-company.awsapps.com/start/#/device?user_code=ABCD-EFGH
+    ```
+    
+    Sign in with your organizational credentials and authorize the application.
+  </Step>
+  
+  <Step title="Profile ARN validation">
+    After obtaining tokens, the plugin attempts to fetch usage limits. If a profile ARN is required but missing, you'll see:
+    
+    ```
+    Error: Missing profile ARN for IAM Identity Center.
+    Set "idc_profile_arn" in ~/.config/opencode/kiro.json,
+    or run "kiro-cli profile" once so it can be auto-detected.
+    ```
+    
+    See the [Profile ARN](#profile-arn-requirement) section below.
+  </Step>
+</Steps>
+
+## Profile ARN Requirement
+
+IAM Identity Center accounts typically require a **profile ARN** for Q Developer/CodeWhisperer API calls. The profile ARN identifies which AWS Q Developer profile to use.
+
+### Auto-Detection from kiro-cli
+
+If `kiro-cli` is installed and you've selected a profile, the plugin reads it automatically:
+
+```typescript
+// From idc-auth-method.ts:103
+const profileArn = configuredProfileArn || readActiveProfileArnFromKiroCli()
+```
+
+The profile ARN is stored in the `kiro-cli` database:
+
+```sql
+SELECT value FROM state WHERE key = 'api.codewhisperer.profile'
+```
+
+### Manual Configuration
+
+If auto-detection fails, configure the profile ARN in `~/.config/opencode/kiro.json`:
+
+```json
+{
+  "idc_profile_arn": "arn:aws:iam::123456789012:role/QDevProfile-us-east-1",
+  "idc_start_url": "https://your-company.awsapps.com/start",
+  "idc_region": "us-east-1"
+}
+```
+
+### Extracting Region from Profile ARN
+
+The plugin extracts the service region from the profile ARN:
+
+```typescript
+// From constants.ts:28-36
+export function extractRegionFromArn(arn: string | undefined): KiroRegion | undefined {
+  if (!arn) return undefined
+  const parts = arn.split(':')
+  if (parts.length < 6) return undefined
+  if (parts[0] !== 'arn') return undefined
+  const region = parts[3]  // arn:aws:service:region:account:resource
+  return isValidRegion(region) ? region : undefined
+}
+```
+
+Example ARN structure:
+```
+arn:aws:iam::123456789012:role/QDevProfile-us-east-1
+             ^^             ^^^^^^^^^
+          (index 3)       extracted region
+```
+
+<Warning>
+Without a valid profile ARN, Identity Center authentication will fail with:
+
+```
+Status: 403 (AccessDeniedException / User is not authorized)
+```
+
+This is expected behavior for IAM Identity Center accounts.
+</Warning>
+
+## Start URL Normalization
+
+The plugin normalizes Start URLs to ensure consistency:
+
+```typescript
+// From idc-auth-method.ts:26-40
+function normalizeStartUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  
+  const url = new URL(trimmed)
+  url.hash = ''
+  url.search = ''
+  
+  // Normalize to end in /start
+  if (url.pathname.endsWith('/start/')) {
+    url.pathname = url.pathname.replace(/\/start\/$/, '/start')
+  }
+  if (!url.pathname.endsWith('/start')) {
+    url.pathname = url.pathname.replace(/\/+$/, '') + '/start'
+  }
+  
+  return url.toString()
+}
+```
+
+All of these inputs normalize to the same URL:
+```
+https://your-company.awsapps.com/start
+https://your-company.awsapps.com/start/
+https://your-company.awsapps.com/
+```
+
+## Device URL Construction
+
+For Identity Center, the plugin constructs a device URL that routes users to their organization's sign-in:
+
+```typescript
+// From idc-auth-method.ts:42-50
+function buildDeviceUrl(startUrl: string, userCode: string): string {
+  const url = new URL(startUrl)
+  url.search = ''
+  if (url.pathname.endsWith('/start')) url.pathname = `${url.pathname}/`
+  url.pathname = url.pathname.replace(/\/start\/?$/, '/start/')
+  url.hash = `#/device?user_code=${encodeURIComponent(userCode)}`
+  return url.toString()
+}
+```
+
+Result:
+```
+https://your-company.awsapps.com/start/#/device?user_code=ABCD-EFGH
+```
+
+This avoids the AWS Builder ID device page and routes directly to your organization's Identity Center.
+
+## Configuration Example
+
+Complete configuration in `~/.config/opencode/kiro.json`:
+
+```json
+{
+  "idc_start_url": "https://your-company.awsapps.com/start",
+  "idc_region": "us-east-1",
+  "idc_profile_arn": "arn:aws:iam::123456789012:role/QDevProfile-us-east-1",
+  "auto_sync_kiro_cli": true,
+  "default_region": "us-east-1"
+}
+```
+
+With these defaults, you can run `opencode auth login` without entering the Start URL and region each time.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Error: Status 403 (AccessDeniedException / User is not authorized)">
+    This typically means a profile ARN is required but missing or invalid.
+    
+    **Solution:**
+    
+    1. Run `kiro-cli profile` and select a profile (e.g., `QDevProfile-us-east-1`)
+    2. Retry `opencode auth login` or restart OpenCode to re-sync
+    3. Alternatively, set `idc_profile_arn` manually in `~/.config/opencode/kiro.json`
+    
+    From the README.md troubleshooting section:
+    
+    > If you're using **IAM Identity Center** (a custom Start URL), the Q Developer / CodeWhisperer APIs typically require a **profile ARN**.
+    > 
+    > This plugin reads the active profile ARN from your local `kiro-cli` database (`state.key = api.codewhisperer.profile`) and sends it as `profileArn`.
+  </Accordion>
+  
+  <Accordion title="Error: Please enter a valid URL">
+    The Start URL must be a valid HTTPS URL. Ensure it includes the protocol:
+    
+    ```
+    ✓ https://your-company.awsapps.com/start
+    ✗ your-company.awsapps.com/start
+    ```
+  </Accordion>
+  
+  <Accordion title="Error: Please enter a valid AWS region">
+    The region must be a valid AWS region code from the schema. Common regions:
+    
+    - `us-east-1`
+    - `us-west-2`
+    - `eu-west-1`
+    - `ap-northeast-1`
+    
+    See the full list in `src/plugin/config/schema.ts:6-41`.
+  </Accordion>
+  
+  <Accordion title="TUI /connect doesn't prompt for Start URL">
+    The current TUI `/connect` flow may not display plugin OAuth prompts.
+    
+    **Solution:** Use `opencode auth login` instead, or pre-configure defaults in `~/.config/opencode/kiro.json`.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Kiro CLI Sync" icon="terminal" href="/auth/kiro-cli-sync">
+    Enable automatic session import from kiro-cli
+  </Card>
+  
+  <Card title="Configuration" icon="gear" href="/config/overview">
+    Explore advanced configuration options
+  </Card>
+</CardGroup>

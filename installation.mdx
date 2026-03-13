@@ -1,0 +1,144 @@
+---
+title: Installation
+description: Install and configure the OpenCode Kiro Auth plugin to access Claude models via AWS Kiro
+---
+
+## Install the Plugin
+
+Install the `@zhafron/opencode-kiro-auth` plugin using your preferred package manager:
+
+<CodeGroup>
+
+```bash npm
+npm install @zhafron/opencode-kiro-auth
+```
+
+```bash yarn
+yarn add @zhafron/opencode-kiro-auth
+```
+
+```bash pnpm
+pnpm add @zhafron/opencode-kiro-auth
+```
+
+```bash bun
+bun add @zhafron/opencode-kiro-auth
+```
+
+</CodeGroup>
+
+## Configure OpenCode
+
+<Steps>
+
+<Step title="Add the plugin to your configuration">
+
+Add the plugin to your `opencode.json` or `opencode.jsonc` file:
+
+```json opencode.json
+{
+  "plugin": ["@zhafron/opencode-kiro-auth"]
+}
+```
+
+</Step>
+
+<Step title="Configure the Kiro provider and models">
+
+Add the `kiro` provider configuration with your desired models:
+
+```json opencode.json
+{
+  "plugin": ["@zhafron/opencode-kiro-auth"],
+  "provider": {
+    "kiro": {
+      "models": {
+        "claude-sonnet-4-5": {
+          "name": "Claude Sonnet 4.5",
+          "limit": { "context": 200000, "output": 64000 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] }
+        },
+        "claude-sonnet-4-6": {
+          "name": "Claude Sonnet 4.6",
+          "limit": { "context": 200000, "output": 64000 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] }
+        },
+        "claude-haiku-4-5": {
+          "name": "Claude Haiku 4.5",
+          "limit": { "context": 200000, "output": 64000 },
+          "modalities": { "input": ["text", "image"], "output": ["text"] }
+        }
+      }
+    }
+  }
+}
+```
+
+</Step>
+
+<Step title="Add thinking models (optional)">
+
+To enable Claude's reasoning capabilities, add thinking model variants:
+
+```json opencode.json
+{
+  "provider": {
+    "kiro": {
+      "models": {
+        "claude-sonnet-4-6-thinking": {
+          "name": "Claude Sonnet 4.6 Thinking",
+          "limit": { "context": 200000, "output": 64000 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
+          "variants": {
+            "low": { "thinkingConfig": { "thinkingBudget": 8192 } },
+            "medium": { "thinkingConfig": { "thinkingBudget": 16384 } },
+            "max": { "thinkingConfig": { "thinkingBudget": 32768 } }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+</Step>
+
+</Steps>
+
+## Available Models
+
+The plugin provides access to multiple Claude models:
+
+- **Claude Sonnet 4.5** and **4.6** - Balanced performance and cost
+- **Claude Haiku 4.5** - Fast and efficient
+- **Claude Opus 4.5** and **4.6** - Most capable models
+- **1M Context variants** - Extended context window (1,000,000 tokens)
+- **Thinking variants** - Native reasoning mode with configurable budgets
+- **Qwen3 Coder 480B** - Specialized coding model
+
+See the README for the complete list of available models and their configurations.
+
+## Storage Locations
+
+<Note>
+  The plugin stores authentication data and configuration in different locations depending on your operating system.
+</Note>
+
+**Linux/macOS:**
+- SQLite Database: `~/.config/opencode/kiro.db`
+- Plugin Config: `~/.config/opencode/kiro.json`
+
+**Windows:**
+- SQLite Database: `%APPDATA%\opencode\kiro.db`
+- Plugin Config: `%APPDATA%\opencode\kiro.json`
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Authenticate and make your first request
+  </Card>
+  <Card title="Authentication" icon="key" href="/auth/overview">
+    Learn about authentication methods
+  </Card>
+</CardGroup>

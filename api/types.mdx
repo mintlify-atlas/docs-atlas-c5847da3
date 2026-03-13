@@ -1,0 +1,321 @@
+---
+title: Type Reference
+description: TypeScript type definitions for the Kiro Auth plugin
+---
+
+## KiroAuthMethod
+
+Available authentication methods for Kiro.
+
+```typescript
+export type KiroAuthMethod = 'idc' | 'desktop'
+```
+
+**Valid values:**
+- `'idc'` - AWS IAM Identity Center (SSO) authentication
+- `'desktop'` - Desktop OAuth flow authentication
+
+---
+
+## KiroRegion
+
+AWS region identifiers supported by Kiro.
+
+```typescript
+export type KiroRegion = 
+  | 'us-east-1'
+  | 'us-east-2'
+  | 'us-west-1'
+  | 'us-west-2'
+  | 'af-south-1'
+  | 'ap-east-1'
+  | 'ap-south-2'
+  | 'ap-southeast-3'
+  | 'ap-southeast-5'
+  | 'ap-southeast-4'
+  | 'ap-south-1'
+  | 'ap-southeast-6'
+  | 'ap-northeast-3'
+  | 'ap-northeast-2'
+  | 'ap-southeast-1'
+  | 'ap-southeast-2'
+  | 'ap-east-2'
+  | 'ap-southeast-7'
+  | 'ap-northeast-1'
+  | 'ca-central-1'
+  | 'ca-west-1'
+  | 'eu-central-1'
+  | 'eu-west-1'
+  | 'eu-west-2'
+  | 'eu-south-1'
+  | 'eu-west-3'
+  | 'eu-south-2'
+  | 'eu-north-1'
+  | 'eu-central-2'
+  | 'il-central-1'
+  | 'mx-central-1'
+  | 'me-south-1'
+  | 'me-central-1'
+  | 'sa-east-1'
+```
+
+**Region Groups:**
+- **US**: us-east-1, us-east-2, us-west-1, us-west-2
+- **Africa**: af-south-1
+- **Asia Pacific**: ap-east-1, ap-east-2, ap-south-1, ap-south-2, ap-northeast-1, ap-northeast-2, ap-northeast-3, ap-southeast-1, ap-southeast-2, ap-southeast-3, ap-southeast-4, ap-southeast-5, ap-southeast-6, ap-southeast-7
+- **Canada**: ca-central-1, ca-west-1
+- **Europe**: eu-central-1, eu-central-2, eu-west-1, eu-west-2, eu-west-3, eu-north-1, eu-south-1, eu-south-2
+- **Israel**: il-central-1
+- **Mexico**: mx-central-1
+- **Middle East**: me-south-1, me-central-1
+- **South America**: sa-east-1
+
+---
+
+## KiroAuthDetails
+
+Complete authentication details for a Kiro account.
+
+```typescript
+export interface KiroAuthDetails {
+  refresh: string
+  access: string
+  expires: number
+  authMethod: KiroAuthMethod
+  region: KiroRegion
+  oidcRegion?: KiroRegion
+  clientId?: string
+  clientSecret?: string
+  email?: string
+  profileArn?: string
+}
+```
+
+### Properties
+
+<ResponseField name="refresh" type="string" required>
+  Refresh token for obtaining new access tokens
+</ResponseField>
+
+<ResponseField name="access" type="string" required>
+  Current access token for API authentication
+</ResponseField>
+
+<ResponseField name="expires" type="number" required>
+  Unix timestamp (in milliseconds) when the access token expires
+</ResponseField>
+
+<ResponseField name="authMethod" type="KiroAuthMethod" required>
+  Authentication method used (`'idc'` or `'desktop'`)
+</ResponseField>
+
+<ResponseField name="region" type="KiroRegion" required>
+  AWS region for the Kiro API
+</ResponseField>
+
+<ResponseField name="oidcRegion" type="KiroRegion">
+  AWS region for the OIDC provider (used with IDC authentication)
+</ResponseField>
+
+<ResponseField name="clientId" type="string">
+  OAuth client ID
+</ResponseField>
+
+<ResponseField name="clientSecret" type="string">
+  OAuth client secret
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  Email address associated with the account
+</ResponseField>
+
+<ResponseField name="profileArn" type="string">
+  AWS profile ARN (used with IDC authentication)
+</ResponseField>
+
+---
+
+## ManagedAccount
+
+Represents a managed Kiro account with health status and usage tracking.
+
+```typescript
+export interface ManagedAccount {
+  id: string
+  email: string
+  authMethod: KiroAuthMethod
+  region: KiroRegion
+  oidcRegion?: KiroRegion
+  clientId?: string
+  clientSecret?: string
+  profileArn?: string
+  startUrl?: string
+  refreshToken: string
+  accessToken: string
+  expiresAt: number
+  rateLimitResetTime: number
+  isHealthy: boolean
+  unhealthyReason?: string
+  recoveryTime?: number
+  failCount: number
+  usedCount?: number
+  limitCount?: number
+  lastSync?: number
+  lastUsed?: number
+}
+```
+
+### Properties
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for the account
+</ResponseField>
+
+<ResponseField name="email" type="string" required>
+  Email address associated with the account
+</ResponseField>
+
+<ResponseField name="authMethod" type="KiroAuthMethod" required>
+  Authentication method used (`'idc'` or `'desktop'`)
+</ResponseField>
+
+<ResponseField name="region" type="KiroRegion" required>
+  AWS region for the Kiro API
+</ResponseField>
+
+<ResponseField name="oidcRegion" type="KiroRegion">
+  AWS region for the OIDC provider (used with IDC authentication)
+</ResponseField>
+
+<ResponseField name="clientId" type="string">
+  OAuth client ID
+</ResponseField>
+
+<ResponseField name="clientSecret" type="string">
+  OAuth client secret
+</ResponseField>
+
+<ResponseField name="profileArn" type="string">
+  AWS profile ARN (used with IDC authentication)
+</ResponseField>
+
+<ResponseField name="startUrl" type="string">
+  IDC start URL (used with IDC authentication)
+</ResponseField>
+
+<ResponseField name="refreshToken" type="string" required>
+  Refresh token for obtaining new access tokens
+</ResponseField>
+
+<ResponseField name="accessToken" type="string" required>
+  Current access token for API authentication
+</ResponseField>
+
+<ResponseField name="expiresAt" type="number" required>
+  Unix timestamp (in milliseconds) when the access token expires
+</ResponseField>
+
+<ResponseField name="rateLimitResetTime" type="number" required>
+  Unix timestamp (in milliseconds) when rate limits reset
+</ResponseField>
+
+<ResponseField name="isHealthy" type="boolean" required>
+  Whether the account is currently healthy and available for use
+</ResponseField>
+
+<ResponseField name="unhealthyReason" type="string">
+  Reason why the account is unhealthy (if applicable)
+</ResponseField>
+
+<ResponseField name="recoveryTime" type="number">
+  Unix timestamp (in milliseconds) when the account may recover
+</ResponseField>
+
+<ResponseField name="failCount" type="number" required>
+  Number of consecutive failures for this account
+</ResponseField>
+
+<ResponseField name="usedCount" type="number">
+  Number of requests made using this account
+</ResponseField>
+
+<ResponseField name="limitCount" type="number">
+  Usage limit for this account
+</ResponseField>
+
+<ResponseField name="lastSync" type="number">
+  Unix timestamp (in milliseconds) of the last usage sync
+</ResponseField>
+
+<ResponseField name="lastUsed" type="number">
+  Unix timestamp (in milliseconds) when the account was last used
+</ResponseField>
+
+---
+
+## RefreshParts
+
+Minimal information required to refresh an access token.
+
+```typescript
+export interface RefreshParts {
+  refreshToken: string
+  clientId?: string
+  clientSecret?: string
+  profileArn?: string
+  authMethod?: KiroAuthMethod
+}
+```
+
+### Properties
+
+<ResponseField name="refreshToken" type="string" required>
+  Refresh token for obtaining new access tokens
+</ResponseField>
+
+<ResponseField name="clientId" type="string">
+  OAuth client ID
+</ResponseField>
+
+<ResponseField name="clientSecret" type="string">
+  OAuth client secret
+</ResponseField>
+
+<ResponseField name="profileArn" type="string">
+  AWS profile ARN (used with IDC authentication)
+</ResponseField>
+
+<ResponseField name="authMethod" type="KiroAuthMethod">
+  Authentication method used (`'idc'` or `'desktop'`)
+</ResponseField>
+
+---
+
+## AccountSelectionStrategy
+
+Strategy for selecting which account to use when multiple accounts are available.
+
+```typescript
+export type AccountSelectionStrategy = 'sticky' | 'round-robin' | 'lowest-usage'
+```
+
+**Valid values:**
+- `'sticky'` - Use the same account for all requests in a session. The selected account remains active until it becomes unhealthy.
+- `'round-robin'` - Rotate through available accounts evenly, distributing load across all accounts.
+- `'lowest-usage'` - Select the account with the lowest current usage count, automatically balancing load based on actual usage.
+
+### Strategy Comparison
+
+| Strategy | Use Case | Benefits | Considerations |
+|----------|----------|----------|----------------|
+| `sticky` | Single-user, consistent sessions | Simple, predictable | May hit rate limits faster |
+| `round-robin` | Multiple accounts, even distribution | Fair distribution | Doesn't account for usage differences |
+| `lowest-usage` | Optimal load balancing | Maximizes throughput | Requires usage tracking |
+
+---
+
+## Related
+
+- [Plugin API](/api/plugin) - Main plugin exports
+- [Configuration API](/api/config) - Configuration interface
+- [Account Selection](/config/account-rotation) - Account selection strategies

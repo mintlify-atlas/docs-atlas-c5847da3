@@ -1,0 +1,303 @@
+---
+title: Local Development
+description: Set up a local development environment for the Kiro Auth plugin
+---
+
+This guide explains how to develop and test changes to the OpenCode Kiro Auth plugin locally without publishing to npm.
+
+## Overview
+
+OpenCode installs plugins into a cache directory. To test local changes, you'll build the plugin and hot-swap the cached plugin's `dist/` folder with your local build.
+
+## Prerequisites
+
+- Node.js or Bun installed
+- The plugin source code cloned locally
+- OpenCode installed with the Kiro Auth plugin already configured
+
+## Plugin Cache Location
+
+OpenCode stores plugins in the following cache directory:
+
+**Linux/macOS:**
+```
+~/.cache/opencode/node_modules/@zhafron/opencode-kiro-auth
+```
+
+**Windows:**
+```
+%LOCALAPPDATA%\opencode\node_modules\@zhafron\opencode-kiro-auth
+```
+
+<Note>
+The exact path may vary based on your system configuration. Use the Linux/macOS path shown above as the standard location.
+</Note>
+
+## Development Workflow
+
+<Steps>
+
+<Step title="Clone the repository">
+
+Clone the Kiro Auth plugin repository to your local machine:
+
+```bash
+git clone https://github.com/tickernelz/opencode-kiro-auth.git
+cd opencode-kiro-auth
+```
+
+</Step>
+
+<Step title="Install dependencies">
+
+Install the required dependencies:
+
+```bash
+# Using Bun (recommended)
+bun install
+
+# Or using npm
+npm install
+```
+
+</Step>
+
+<Step title="Make your changes">
+
+Edit the source files in the `src/` directory. The main plugin structure includes:
+
+- `src/plugin/` - Core plugin logic and account management
+- `src/core/` - Authentication and request handling
+- `src/infrastructure/` - Database and storage implementation
+
+</Step>
+
+<Step title="Build the plugin">
+
+Compile the TypeScript source to JavaScript:
+
+```bash
+# Using Bun
+bun run build
+
+# Or using npm
+npm run build
+```
+
+This runs the TypeScript compiler (`tsc -p tsconfig.build.json`) and outputs the compiled code to the `dist/` directory.
+
+</Step>
+
+<Step title="Hot-swap the plugin">
+
+Replace the cached plugin with your local build. This script creates a timestamped backup before swapping:
+
+```bash
+PLUGIN_DIR="$HOME/.cache/opencode/node_modules/@zhafron/opencode-kiro-auth"
+TS=$(date +%Y%m%d-%H%M%S)
+cp -a "$PLUGIN_DIR/dist" "$PLUGIN_DIR/dist.bak.$TS"
+rm -rf "$PLUGIN_DIR/dist"
+cp -a "/absolute/path/to/opencode-kiro-auth/dist" "$PLUGIN_DIR/dist"
+echo "Backup at: $PLUGIN_DIR/dist.bak.$TS"
+```
+
+<Warning>
+Replace `/absolute/path/to/opencode-kiro-auth/dist` with the actual absolute path to your local repository's `dist` directory.
+</Warning>
+
+</Step>
+
+<Step title="Restart OpenCode">
+
+Restart OpenCode to load your modified plugin:
+
+```bash
+# Stop OpenCode
+opencode exit
+
+# Start OpenCode again
+opencode
+```
+
+Your changes will now be active.
+
+</Step>
+
+<Step title="Test your changes">
+
+Test the plugin functionality:
+
+1. Try authentication: `opencode auth login`
+2. Send a test request to verify models work
+3. Check logs for any errors
+4. Enable debugging if needed (see [Troubleshooting](/advanced/troubleshooting))
+
+</Step>
+
+</Steps>
+
+## Reverting Changes
+
+If you need to revert to the original plugin version, restore from the backup:
+
+```bash
+PLUGIN_DIR="$HOME/.cache/opencode/node_modules/@zhafron/opencode-kiro-auth"
+rm -rf "$PLUGIN_DIR/dist"
+mv "$PLUGIN_DIR/dist.bak.YYYYMMDD-HHMMSS" "$PLUGIN_DIR/dist"
+```
+
+Replace `YYYYMMDD-HHMMSS` with the actual timestamp from your backup.
+
+<Info>
+The hot-swap script creates timestamped backups each time you swap, so you can have multiple backup versions. Use `ls -la $PLUGIN_DIR` to list all available backups.
+</Info>
+
+## Available Build Scripts
+
+From `package.json`, the following scripts are available:
+
+| Script | Command | Description |
+|--------|---------|-------------|
+| `build` | `bun run build` | Compile TypeScript to JavaScript |
+| `format` | `bun run format` | Format code with Prettier |
+| `typecheck` | `bun run typecheck` | Run TypeScript type checking without emitting files |
+| `prepare` | `bun run prepare` | Set up Husky git hooks (runs automatically after install) |
+
+### Example Usage
+
+```bash
+# Type-check before building
+bun run typecheck
+
+# Build the plugin
+bun run build
+
+# Format code
+bun run format
+```
+
+## Development Tips
+
+### Enable API Logging
+
+For detailed debugging during development, enable API request logging in `~/.config/opencode/kiro.json`:
+
+```json
+{
+  "enable_log_api_request": true
+}
+```
+
+This provides verbose output for all API requests and responses.
+
+### Watch Mode
+
+While the plugin doesn't include a built-in watch mode, you can set up your own:
+
+```bash
+# Watch for changes and rebuild automatically
+tsc -p tsconfig.build.json --watch
+```
+
+In another terminal, re-run the hot-swap script after each build completes.
+
+### Managing the Cache Directory
+
+<Warning>
+Be careful when modifying files in the cache directory. OpenCode may reinstall or update the plugin, overwriting your changes.
+</Warning>
+
+If the plugin gets overwritten:
+
+1. OpenCode reinstalls plugins on update or cache clear
+2. Simply re-run the hot-swap script to restore your development version
+3. Your backup files will remain until manually deleted
+
+### Testing with Multiple Accounts
+
+To test account rotation and multi-account features:
+
+1. Authenticate multiple Kiro CLI accounts
+2. Configure `auto_sync_kiro_cli: true` in `kiro.json`
+3. The plugin will import all accounts from the Kiro CLI database
+4. Test various account selection strategies:
+   - `sticky` - Use the same account until it fails
+   - `round-robin` - Rotate through accounts sequentially
+   - `lowest-usage` - Prioritize accounts with the most remaining quota
+
+### Database Inspection
+
+During development, you can inspect the SQLite database:
+
+```bash
+# Open the database
+sqlite3 ~/.config/opencode/kiro.db
+
+# View accounts
+SELECT * FROM accounts;
+
+# Check usage stats
+SELECT * FROM usage;
+
+# Exit
+.quit
+```
+
+## Code Structure
+
+Key files to understand when developing:
+
+| Path | Purpose |
+|------|----------|
+| `src/plugin/plugin.ts` | Main plugin entry point and hooks |
+| `src/plugin/accounts.ts` | Account management and rotation logic |
+| `src/core/request/request-builder.ts` | API request construction |
+| `src/core/request/error-handler.ts` | Error handling and retry logic |
+| `src/core/auth/` | Authentication flows (Builder ID, IAM, CLI sync) |
+| `src/infrastructure/database/` | SQLite database operations |
+
+## Submitting Changes
+
+If you've made improvements to the plugin:
+
+1. Fork the repository on GitHub
+2. Create a feature branch
+3. Commit your changes with clear messages
+4. Run `bun run format` to ensure consistent formatting
+5. Open a pull request with a description of your changes
+
+<Info>
+The repository uses Husky and lint-staged to automatically format code on commit. Your changes will be formatted automatically.
+</Info>
+
+## Troubleshooting Development Issues
+
+### "Module not found" errors
+
+Ensure you've run `bun install` or `npm install` to install all dependencies.
+
+### Build fails with TypeScript errors
+
+Run `bun run typecheck` to see detailed type errors. Fix any type issues before building.
+
+### Changes not taking effect
+
+1. Verify the hot-swap script copied files to the correct location
+2. Ensure you restarted OpenCode after swapping
+3. Check that no errors appear in the OpenCode console output
+
+### Plugin not loading
+
+Verify your `opencode.json` or `opencode.jsonc` includes the plugin:
+
+```json
+{
+  "plugin": ["@zhafron/opencode-kiro-auth"]
+}
+```
+
+## Resources
+
+- [GitHub Repository](https://github.com/tickernelz/opencode-kiro-auth)
+- [OpenCode Plugin Documentation](https://opencode.ai/docs/plugins)
+- [npm Package](https://www.npmjs.com/package/@zhafron/opencode-kiro-auth)

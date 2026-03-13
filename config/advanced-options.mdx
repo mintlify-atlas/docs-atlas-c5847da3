@@ -1,0 +1,522 @@
+---
+title: Advanced Configuration
+description: Complete reference for all Kiro Auth plugin configuration options with types, defaults, and validation ranges
+---
+
+This page documents all available configuration options in `~/.config/opencode/kiro.json`. Each option includes its type, default value, validation constraints, and usage guidance.
+
+## Authentication Options
+
+Configure default authentication settings for AWS IAM Identity Center (SSO) and AWS Builder ID.
+
+<ParamField path="idc_start_url" type="string (URL)" default="undefined">
+  Default IAM Identity Center Start URL for SSO authentication.
+
+  **Example**: `"https://your-company.awsapps.com/start"`
+
+  **Usage**:
+  - Set this to avoid entering Start URL on every login
+  - Leave blank/unset to use AWS Builder ID by default
+  - Used during `opencode auth login` flow
+
+  ```json
+  {
+    "idc_start_url": "https://your-company.awsapps.com/start"
+  }
+  ```
+
+  <Info>
+  If unset, the plugin defaults to **AWS Builder ID** authentication.
+  </Info>
+</ParamField>
+
+<ParamField path="idc_region" type="string (Region)" default="undefined">
+  IAM Identity Center (SSO OIDC) region.
+
+  **Valid values**: Any AWS region (e.g., `us-east-1`, `us-west-2`, `eu-west-1`)
+
+  **Default behavior**: Falls back to `default_region` if unset
+
+  ```json
+  {
+    "idc_region": "us-east-1"
+  }
+  ```
+
+  <Tip>
+  Set this when your IAM Identity Center instance is in a different region than your default AWS region.
+  </Tip>
+</ParamField>
+
+<ParamField path="idc_profile_arn" type="string" default="undefined">
+  IAM Identity Center profile ARN for Q Developer / CodeWhisperer APIs.
+
+  **Example**: `"arn:aws:iam::123456789012:role/QDevProfile"`
+
+  **Auto-detection**: The plugin automatically reads this from `kiro-cli` database if you've run `kiro-cli profile`
+
+  ```json
+  {
+    "idc_profile_arn": "arn:aws:iam::123456789012:role/QDevProfile-us-east-1"
+  }
+  ```
+
+  <Warning>
+  Required for **IAM Identity Center** users. Without this, you may receive `403 AccessDeniedException` errors.
+  </Warning>
+</ParamField>
+
+<ParamField path="default_region" type="string (Region)" default="us-east-1">
+  Default AWS region for API requests.
+
+  **Valid values**: See [Region Enum](#region-enum) below
+
+  **Common values**: `us-east-1`, `us-west-2`, `eu-west-1`, `ap-southeast-1`
+
+  ```json
+  {
+    "default_region": "us-west-2"
+  }
+  ```
+</ParamField>
+
+<ParamField path="auto_sync_kiro_cli" type="boolean" default="true">
+  Automatically import and sync sessions from local `kiro-cli` SQLite database.
+
+  **Behavior**:
+  - On startup: Imports all sessions from `~/.kiro/db/kiro.db`
+  - On empty accounts: Triggers sync automatically
+  - Syncs tokens, device registration, and profile ARN
+
+  ```json
+  {
+    "auto_sync_kiro_cli": true
+  }
+  ```
+
+  <Info>
+  Set to `false` if you don't use `kiro-cli` or want to manage accounts manually.
+  </Info>
+</ParamField>
+
+## Account Selection
+
+Configure how the plugin rotates between multiple accounts.
+
+<ParamField path="account_selection_strategy" type="string (enum)" default="lowest-usage">
+  Account rotation strategy.
+
+  **Valid values**:
+  - `"sticky"` — Use the same account until unavailable
+  - `"round-robin"` — Cycle through accounts sequentially
+  - `"lowest-usage"` — Prioritize account with lowest usage (default)
+
+  ```json
+  {
+    "account_selection_strategy": "lowest-usage"
+  }
+  ```
+
+  See [Account Rotation Strategies](/config/account-rotation) for detailed comparison.
+</ParamField>
+
+## Rate Limiting
+
+Configure retry behavior when the plugin encounters rate limit errors (HTTP 429).
+
+<ParamField path="rate_limit_retry_delay_ms" type="number" default="5000">
+  Delay in milliseconds between rate limit retries.
+
+  **Range**: `1000` to `60000` (1 to 60 seconds)
+
+  **Default**: `5000` (5 seconds)
+
+  ```json
+  {
+    "rate_limit_retry_delay_ms": 10000
+  }
+  ```
+
+  <Tip>
+  Increase this value if you frequently hit rate limits across multiple accounts.
+  </Tip>
+</ParamField>
+
+<ParamField path="rate_limit_max_retries" type="number" default="3">
+  Maximum number of retry attempts for rate-limited requests.
+
+  **Range**: `0` to `10`
+
+  **Default**: `3`
+
+  **Behavior**:
+  - `0` = No retries (fail immediately)
+  - `3` = Retry up to 3 times (default)
+  - `10` = Maximum retries allowed
+
+  ```json
+  {
+    "rate_limit_max_retries": 5
+  }
+  ```
+
+  <Warning>
+  Setting this too high may cause long delays if all accounts are rate-limited.
+  </Warning>
+</ParamField>
+
+## Request Settings
+
+Configure request timeouts and iteration limits.
+
+<ParamField path="request_timeout_ms" type="number" default="120000">
+  Request timeout in milliseconds.
+
+  **Range**: `30000` to `600000` (30 seconds to 10 minutes)
+
+  **Default**: `120000` (2 minutes)
+
+  ```json
+  {
+    "request_timeout_ms": 180000
+  }
+  ```
+
+  <Info>
+  Increase for slow networks or large requests. Decrease to fail faster on timeouts.
+  </Info>
+</ParamField>
+
+<ParamField path="max_request_iterations" type="number" default="20">
+  Maximum loop iterations to prevent infinite loops in request handling.
+
+  **Range**: `5` to `1000`
+
+  **Default**: `20`
+
+  **Purpose**: Safety mechanism to prevent hangs in retry loops
+
+  ```json
+  {
+    "max_request_iterations": 50
+  }
+  ```
+
+  <Warning>
+  Only increase this if you have complex multi-turn conversations that require many retries.
+  </Warning>
+</ParamField>
+
+## Token Management
+
+Configure how the plugin handles token expiration and refresh.
+
+<ParamField path="token_expiry_buffer_ms" type="number" default="300000">
+  Buffer time in milliseconds before token expiry to trigger refresh.
+
+  **Range**: `30000` to `300000` (30 seconds to 5 minutes)
+
+  **Default**: `300000` (5 minutes)
+
+  **Behavior**:
+  - Token expires at `expiresAt` timestamp
+  - Plugin refreshes token at `expiresAt - token_expiry_buffer_ms`
+  - Prevents mid-request token expiration
+
+  ```json
+  {
+    "token_expiry_buffer_ms": 120000
+  }
+  ```
+
+  <Tip>
+  Increase this value in production environments to reduce the chance of token expiry during requests.
+  </Tip>
+</ParamField>
+
+## Usage Tracking
+
+Configure usage tracking and quota management.
+
+<ParamField path="usage_tracking_enabled" type="boolean" default="true">
+  Enable usage tracking and toast notifications.
+
+  **Behavior**:
+  - Tracks `usedCount` and `limitCount` for each account
+  - Shows toast notifications: "Usage (email): 50/100 (50%)"
+  - Required for `lowest-usage` account selection strategy
+
+  ```json
+  {
+    "usage_tracking_enabled": true
+  }
+  ```
+
+  <Info>
+  Disable this if you don't want usage notifications or only use a single account.
+  </Info>
+</ParamField>
+
+<ParamField path="usage_sync_max_retries" type="number" default="3">
+  Maximum retry attempts for usage sync operations.
+
+  **Range**: `0` to `5`
+
+  **Default**: `3`
+
+  **Purpose**: Retry fetching usage data from AWS API when initial request fails
+
+  ```json
+  {
+    "usage_sync_max_retries": 5
+  }
+  ```
+</ParamField>
+
+## Debugging
+
+Enable detailed logging for troubleshooting.
+
+<ParamField path="enable_log_api_request" type="boolean" default="false">
+  Enable detailed API request and response logging.
+
+  **Logs include**:
+  - Request URL and headers
+  - Request body (truncated)
+  - Response status and headers
+  - Response body (truncated)
+  - Token refresh operations
+  - Account selection decisions
+
+  ```json
+  {
+    "enable_log_api_request": true
+  }
+  ```
+
+  <Warning>
+  Enable this only for debugging. Logs may contain sensitive data like access tokens.
+  </Warning>
+</ParamField>
+
+## Deprecated Options
+
+These options are no longer used but remain for backward compatibility.
+
+<ParamField path="auth_server_port_start" type="number" default="19847">
+  **Status**: ⚠️ Deprecated
+
+  **Range**: `1024` to `65535`
+
+  **Reason**: Plugin no longer uses a local auth server. Authentication uses direct browser redirect to AWS.
+
+  ```json
+  {
+    "auth_server_port_start": 19847
+  }
+  ```
+
+  <Warning>
+  This option is **ignored** in current versions. Do not rely on it.
+  </Warning>
+</ParamField>
+
+<ParamField path="auth_server_port_range" type="number" default="10">
+  **Status**: ⚠️ Deprecated
+
+  **Range**: `1` to `100`
+
+  **Reason**: Plugin no longer uses a local auth server.
+
+  ```json
+  {
+    "auth_server_port_range": 10
+  }
+  ```
+
+  <Warning>
+  This option is **ignored** in current versions. Do not rely on it.
+  </Warning>
+</ParamField>
+
+## Region Enum
+
+Complete list of valid AWS regions for `default_region` and `idc_region`:
+
+<Accordion title="Show all regions">
+  **US Regions**:
+  - `us-east-1`, `us-east-2`, `us-west-1`, `us-west-2`
+
+  **Canada**:
+  - `ca-central-1`, `ca-west-1`
+
+  **Europe**:
+  - `eu-central-1`, `eu-central-2`, `eu-west-1`, `eu-west-2`, `eu-west-3`
+  - `eu-south-1`, `eu-south-2`, `eu-north-1`
+
+  **Asia Pacific**:
+  - `ap-east-1`, `ap-east-2`, `ap-south-1`, `ap-south-2`
+  - `ap-southeast-1`, `ap-southeast-2`, `ap-southeast-3`, `ap-southeast-4`, `ap-southeast-5`, `ap-southeast-6`, `ap-southeast-7`
+  - `ap-northeast-1`, `ap-northeast-2`, `ap-northeast-3`
+
+  **Middle East**:
+  - `me-south-1`, `me-central-1`, `il-central-1`
+
+  **Africa**:
+  - `af-south-1`
+
+  **South America**:
+  - `sa-east-1`
+
+  **Mexico**:
+  - `mx-central-1`
+</Accordion>
+
+## Configuration Schema
+
+The plugin validates your configuration using [Zod](https://zod.dev). Here's the TypeScript type definition:
+
+```typescript
+interface KiroConfig {
+  $schema?: string
+
+  // Authentication
+  idc_start_url?: string
+  idc_region?: Region
+  idc_profile_arn?: string
+  auto_sync_kiro_cli?: boolean
+
+  // Account Selection
+  account_selection_strategy?: 'sticky' | 'round-robin' | 'lowest-usage'
+  default_region?: Region
+
+  // Rate Limiting
+  rate_limit_retry_delay_ms?: number  // 1000-60000
+  rate_limit_max_retries?: number     // 0-10
+
+  // Request Settings
+  max_request_iterations?: number     // 5-1000
+  request_timeout_ms?: number         // 30000-600000
+
+  // Token Management
+  token_expiry_buffer_ms?: number     // 30000-300000
+
+  // Usage Tracking
+  usage_sync_max_retries?: number     // 0-5
+  usage_tracking_enabled?: boolean
+
+  // Debugging
+  enable_log_api_request?: boolean
+
+  // Deprecated
+  auth_server_port_start?: number     // Ignored
+  auth_server_port_range?: number     // Ignored
+}
+```
+
+## Common Configuration Examples
+
+### Production Environment
+
+Optimized for reliability and monitoring:
+
+```json
+{
+  "account_selection_strategy": "lowest-usage",
+  "usage_tracking_enabled": true,
+  "rate_limit_retry_delay_ms": 10000,
+  "rate_limit_max_retries": 5,
+  "request_timeout_ms": 180000,
+  "token_expiry_buffer_ms": 300000,
+  "max_request_iterations": 50
+}
+```
+
+### Development Environment
+
+Faster failures for debugging:
+
+```json
+{
+  "account_selection_strategy": "sticky",
+  "rate_limit_max_retries": 1,
+  "request_timeout_ms": 60000,
+  "enable_log_api_request": true
+}
+```
+
+### IAM Identity Center (SSO)
+
+Preconfigured SSO authentication:
+
+```json
+{
+  "idc_start_url": "https://your-company.awsapps.com/start",
+  "idc_region": "us-east-1",
+  "idc_profile_arn": "arn:aws:iam::123456789012:role/QDevProfile-us-east-1",
+  "default_region": "us-east-1",
+  "auto_sync_kiro_cli": true
+}
+```
+
+### Multiple Trial Accounts
+
+Maximize quota usage across accounts:
+
+```json
+{
+  "account_selection_strategy": "lowest-usage",
+  "usage_tracking_enabled": true,
+  "auto_sync_kiro_cli": true,
+  "rate_limit_retry_delay_ms": 5000,
+  "rate_limit_max_retries": 3
+}
+```
+
+### Minimal Configuration
+
+Let the plugin use sensible defaults:
+
+```json
+{}
+```
+
+Or just omit the file entirely—the plugin works without configuration!
+
+## Validation Errors
+
+If your configuration is invalid, the plugin logs errors and uses defaults:
+
+```json
+// ❌ Invalid: rate_limit_retry_delay_ms out of range
+{
+  "rate_limit_retry_delay_ms": 500  // Must be 1000-60000
+}
+```
+
+```json
+// ❌ Invalid: account_selection_strategy typo
+{
+  "account_selection_strategy": "low-usage"  // Must be "lowest-usage"
+}
+```
+
+```json
+// ❌ Invalid: idc_start_url not a URL
+{
+  "idc_start_url": "not-a-url"  // Must be valid URL
+}
+```
+
+The plugin validates your config on startup and logs detailed errors.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Account Rotation" icon="rotate" href="/config/account-rotation">
+    Learn about account selection strategies
+  </Card>
+  <Card title="Troubleshooting" icon="wrench" href="/advanced/troubleshooting">
+    Fix common configuration issues
+  </Card>
+</CardGroup>

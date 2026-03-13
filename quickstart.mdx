@@ -1,80 +1,215 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Get started with the Kiro Auth plugin by authenticating and making your first API request
 ---
 
-## Get started in three steps
+This guide walks you through authenticating with AWS Kiro and making your first request using Claude models in OpenCode.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+Before you begin, ensure you have:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+- Installed the `@zhafron/opencode-kiro-auth` plugin
+- Configured the `kiro` provider in your `opencode.json`
+- An AWS Builder ID account or IAM Identity Center access
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  If you haven't completed the installation, follow the [Installation guide](/installation) first.
 </Note>
+
+## Authentication
+
+<Steps>
+
+<Step title="Choose your authentication method">
+
+The plugin supports two authentication methods:
+
+**Option 1: Via Kiro CLI (Recommended)**
+
+Authenticate using the `kiro-cli` command-line tool. The plugin will automatically detect and import your session.
+
+```bash
+kiro-cli login
+```
+
+**Option 2: Direct Authentication**
+
+Authenticate directly through OpenCode:
+
+```bash
+opencode auth login
+```
+
+When prompted:
+1. Select `Other`
+2. Type `kiro` and press enter
+3. Choose your authentication type:
+   - Leave the Start URL blank for **AWS Builder ID**
+   - Enter your company's Start URL (e.g., `https://your-company.awsapps.com/start`) for **IAM Identity Center (SSO)**
+
+</Step>
+
+<Step title="Complete the authentication flow">
+
+A browser window will open to AWS's verification URL. If it doesn't open automatically:
+
+1. Copy the URL displayed in your terminal
+2. Paste it into your browser
+3. Enter the verification code shown by OpenCode
+4. Complete the AWS sign-in process
+
+<Note>
+  The plugin uses direct browser authentication with no local auth server.
+</Note>
+
+</Step>
+
+<Step title="Verify authentication">
+
+For **Kiro CLI** users, the plugin will automatically sync your session on startup.
+
+For **IAM Identity Center** users, you may need to select a profile:
+
+```bash
+kiro-cli profile
+```
+
+Select a profile (e.g., `QDevProfile-us-east-1`) to ensure the plugin has the required profile ARN.
+
+</Step>
+
+</Steps>
+
+## Make Your First Request
+
+<Steps>
+
+<Step title="Select a model in OpenCode">
+
+Open OpenCode and select one of your configured Kiro models:
+
+- `Claude Sonnet 4.5` or `4.6` for balanced performance
+- `Claude Haiku 4.5` for faster responses
+- `Claude Opus 4.5` or `4.6` for most capable responses
+
+</Step>
+
+<Step title="Send a request">
+
+Try a simple prompt to verify everything is working:
+
+```
+Write a hello world function in Python
+```
+
+You should receive a response from the Claude model.
+
+</Step>
+
+<Step title="Check usage tracking">
+
+If you have `usage_tracking_enabled: true` in your configuration (default), you'll see toast notifications showing your usage statistics after each request.
+
+</Step>
+
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+
+<Accordion title="Error: Status 403 (AccessDeniedException)">
+
+This occurs when using **IAM Identity Center** without a profile ARN.
+
+**Fix:**
+
+1. Run `kiro-cli profile` and select a profile
+2. Retry `opencode auth login` or restart OpenCode to re-sync
+3. Alternatively, set `idc_profile_arn` manually in `~/.config/opencode/kiro.json`
+
+</Accordion>
+
+<Accordion title="Error: No accounts">
+
+This happens when the plugin has no records in the database.
+
+**Fix:**
+
+1. Ensure `kiro-cli login` succeeds
+2. Verify `auto_sync_kiro_cli` is `true` in `~/.config/opencode/kiro.json`
+3. Retry your request - the plugin will attempt a sync when it detects zero accounts
+
+</Accordion>
+
+<Accordion title="Plugin sync never runs (Google/GitHub OAuth users)">
+
+If you authenticated via `kiro-cli login` using Google or GitHub OAuth, the plugin sync may not trigger.
+
+**Workaround:**
+
+Add a minimal placeholder to `~/.local/share/opencode/auth.json` (Linux/macOS) or `%APPDATA%\opencode\auth.json` (Windows):
+
+```json
+{
+  "kiro": {
+    "type": "api",
+    "key": "placeholder"
+  }
+}
+```
+
+Ensure `auto_sync_kiro_cli` is `true` before applying this workaround.
+
+</Accordion>
+
+<Accordion title="Error: ERR_INVALID_URL">
+
+If you see `TypeError [ERR_INVALID_URL]: "undefined/chat/completions" cannot be parsed as a URL`, check your `auth.json` file.
+
+**Fix:**
+
+Ensure your `auth.json` has a valid entry:
+
+```json
+{
+  "kiro": {
+    "type": "api",
+    "key": "whatever"
+  }
+}
+```
+
+The actual authentication is handled by the plugin database, not `auth.json`.
+
+</Accordion>
+
+<Accordion title="/connect vs opencode auth login">
+
+The TUI `/connect` flow may not display plugin OAuth prompts for provider-specific values (like IAM Identity Center Start URL).
+
+**Solution:**
+
+Use `opencode auth login` when you need to enter provider-specific OAuth values. The `/connect` flow may fall back to AWS Builder ID for IAM Identity Center logins.
+
+</Accordion>
+
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication Methods" icon="key" href="/auth/overview">
+    Learn about AWS Builder ID and IAM Identity Center
+  </Card>
+  <Card title="Configuration" icon="gear" href="/config/overview">
+    Customize plugin behavior and settings
+  </Card>
+  <Card title="Account Rotation" icon="rotate" href="/config/account-rotation">
+    Manage multiple accounts and rotation strategies
+  </Card>
+  <Card title="Troubleshooting" icon="life-ring" href="/advanced/troubleshooting">
+    Common issues and solutions
+  </Card>
+</CardGroup>

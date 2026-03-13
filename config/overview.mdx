@@ -1,0 +1,101 @@
+---
+title: Configuration Overview
+description: Learn how to configure the Kiro Auth plugin with optional settings and sensible defaults
+---
+
+The Kiro Auth plugin uses a JSON configuration file that allows you to customize its behavior. All configuration options are **optional**—the plugin ships with sensible defaults that work out of the box.
+
+## Configuration File Location
+
+Your plugin configuration is stored at:
+
+**Linux/macOS:**
+```
+~/.config/opencode/kiro.json
+```
+
+**Windows:**
+```
+%APPDATA%\opencode\kiro.json
+```
+
+## Complete Configuration Example
+
+Here's a complete example showing all available configuration options:
+
+```json
+{
+  "auto_sync_kiro_cli": true,
+  "account_selection_strategy": "lowest-usage",
+  "default_region": "us-east-1",
+  "idc_start_url": "https://your-company.awsapps.com/start",
+  "idc_region": "us-east-1",
+  "rate_limit_retry_delay_ms": 5000,
+  "rate_limit_max_retries": 3,
+  "max_request_iterations": 20,
+  "request_timeout_ms": 120000,
+  "token_expiry_buffer_ms": 120000,
+  "usage_sync_max_retries": 3,
+  "usage_tracking_enabled": true,
+  "enable_log_api_request": false
+}
+```
+
+## Sensible Defaults
+
+You don't need to create a configuration file to use the plugin. If the file doesn't exist or options are omitted, the plugin uses these defaults:
+
+- **Account Selection**: Automatically rotates to the account with lowest usage
+- **AWS Region**: `us-east-1`
+- **Kiro CLI Sync**: Automatically imports sessions from `kiro-cli`
+- **Rate Limiting**: 3 retries with 5-second delays
+- **Request Timeout**: 120 seconds (2 minutes)
+- **Token Buffer**: 5-minute buffer before token expiry
+- **Usage Tracking**: Enabled with toast notifications
+
+## Configuration Sections
+
+Explore detailed documentation for specific configuration areas:
+
+<CardGroup cols={2}>
+  <Card title="Account Rotation" icon="rotate" href="/config/account-rotation">
+    Configure how the plugin selects and rotates between multiple accounts
+  </Card>
+  <Card title="Advanced Options" icon="sliders" href="/config/advanced-options">
+    Fine-tune rate limiting, timeouts, token management, and authentication settings
+  </Card>
+</CardGroup>
+
+## Quick Start
+
+For most users, you don't need to create a configuration file. The plugin works immediately after installation with:
+
+1. **Automatic Kiro CLI sync** — Imports existing sessions
+2. **Smart account rotation** — Uses lowest-usage strategy by default
+3. **Intelligent rate limiting** — Automatically handles API limits
+4. **Token refresh** — Automatically renews expired tokens
+
+<Tip>
+Only create `kiro.json` if you need to customize specific behavior like authentication defaults or rate limiting strategies.
+</Tip>
+
+## When to Configure
+
+You should create a configuration file when:
+
+- Using **IAM Identity Center (SSO)** — Set `idc_start_url` and `idc_region` as defaults
+- Managing **multiple accounts** — Choose a rotation strategy that fits your workflow
+- Experiencing **rate limits** — Adjust retry delays and max retries
+- Working with **slow networks** — Increase request timeout values
+- **Debugging issues** — Enable detailed API request logging
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Account Rotation Strategies" icon="arrows-rotate" href="/config/account-rotation">
+    Learn about sticky, round-robin, and lowest-usage strategies
+  </Card>
+  <Card title="Advanced Configuration" icon="gear" href="/config/advanced-options">
+    Explore all configuration options with types and validation ranges
+  </Card>
+</CardGroup>

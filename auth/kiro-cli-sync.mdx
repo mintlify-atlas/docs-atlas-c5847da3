@@ -1,0 +1,385 @@
+---
+title: Kiro CLI Sync
+description: Automatically import and synchronize sessions from your local kiro-cli installation
+---
+
+The Kiro CLI Sync feature automatically imports authentication tokens from your local `kiro-cli` database, eliminating the need for manual authentication in OpenCode.
+
+## How It Works
+
+When enabled, the plugin reads tokens from the `kiro-cli` SQLite database and imports them into OpenCode's account database on startup and during requests.
+
+### Database Location
+
+The plugin looks for the `kiro-cli` database in these locations:
+
+**Linux:**
+```bash
+~/.local/share/kiro-cli/data.sqlite3
+```
+
+**macOS:**
+```bash
+~/Library/Application Support/kiro-cli/data.sqlite3
+```
+
+**Windows:**
+```powershell
+%APPDATA%\kiro-cli\data.sqlite3
+```
+
+You can override this with the `KIROCLI_DB_PATH` environment variable:
+
+```bash
+export KIROCLI_DB_PATH=/custom/path/to/kiro-cli.db
+```
+
+## Setup
+
+<Steps>
+  <Step title="Install and authenticate with kiro-cli">
+    First, install and authenticate using `kiro-cli`:
+    
+    ```bash
+    kiro-cli login
+    ```
+    
+    Follow the prompts to authenticate with AWS Builder ID, IAM Identity Center, or Google/GitHub OAuth.
+  </Step>
+  
+  <Step title="Enable auto-sync in OpenCode">
+    Ensure `auto_sync_kiro_cli` is enabled in `~/.config/opencode/kiro.json`:
+    
+    ```json
+    {
+      "auto_sync_kiro_cli": true
+    }
+    ```
+    
+    This is enabled by default.
+  </Step>
+  
+  <Step title="Start OpenCode">
+    The plugin automatically imports tokens on initialization:
+    
+    ```
+    [plugin] Auth init { autoSyncKiroCli: true }
+    [plugin] Kiro CLI sync: start
+    [plugin] Kiro CLI sync: done { importedAccounts: 1 }
+    ```
+  </Step>
+</Steps>
+
+## What Gets Synced
+
+The plugin imports the following from `kiro-cli`:
+
+- **Access tokens** and **refresh tokens**
+- **Client credentials** (for IAM Identity Center OIDC)
+- **Profile ARN** (from `state.key = 'api.codewhisperer.profile'`)
+- **Start URL** (for Identity Center)
+- **Region** information
+- **Token expiration** timestamps
+
+### Token Import Logic
+
+The sync function reads from the `auth_kv` table:
+
+```typescript
+// From kiro-cli.ts:22-23
+const rows = cliDb.prepare('SELECT key, value FROM auth_kv').all()
+```
+
+It looks for keys containing `:token`:
+
+```typescript
+// From kiro-cli.ts:42-49
+for (const row of rows) {
+  if (row.key.includes(':token')) {
+    const data = safeJsonParse(row.value)
+    
+    // Detect auth method
+    const isIdc = row.key.includes('odic')
+    const authMethod = isIdc ? 'idc' : 'desktop'
+    // ...
+  }
+}
+```
+
+### Profile ARN Detection
+
+For IAM Identity Center accounts, the plugin reads the active profile ARN:
+
+```typescript
+// From kiro-cli.ts:24-34
+const stateRow = cliDb
+  .prepare('SELECT value FROM state WHERE key = ?')
+  .get('api.codewhisperer.profile')
+
+const parsed = safeJsonParse(stateRow?.value)
+const arn = parsed?.arn || parsed?.profileArn || parsed?.profile_arn
+```
+
+This ensures the correct profile ARN is used for API calls.
+
+### Client Credentials Import
+
+For Identity Center (OIDC) tokens, the plugin also imports device registration (client credentials):
+
+```typescript
+// From kiro-cli.ts:36-40
+const deviceRegRow = rows.find(r => 
+  typeof r?.key === 'string' && r.key.includes('device-registration')
+)
+const deviceReg = safeJsonParse(deviceRegRow?.value)
+const regCreds = deviceReg ? findClientCredsRecursive(deviceReg) : {}
+```
+
+These credentials (`clientId` and `clientSecret`) are required for token refresh.
+
+## Automatic Sync Triggers
+
+The plugin syncs from `kiro-cli` in these scenarios:
+
+1. **On plugin initialization** (if `auto_sync_kiro_cli` is `true`)
+2. **When zero accounts are detected** during a request
+3. **Manual trigger** via internal retry logic
+
+From `auth-handler.ts:16-28`:
+
+```typescript
+async initialize(): Promise<void> {
+  if (this.config.auto_sync_kiro_cli) {
+    logger.log('Kiro CLI sync: start')
+    await syncFromKiroCli()
+    this.repository.invalidateCache()
+    const accounts = await this.repository.findAll()
+    if (this.accountManager) {
+      for (const a of accounts) this.accountManager.addAccount(a)
+    }
+    logger.log('Kiro CLI sync: done', { importedAccounts: accounts.length })
+  }
+}
+```
+
+## Bidirectional Sync (Experimental)
+
+The plugin can write tokens back to `kiro-cli` after refresh:
+
+```typescript
+// From kiro-cli.ts:206-226
+export async function writeToKiroCli(acc: any) {
+  const dbPath = getCliDbPath()
+  if (!existsSync(dbPath)) return
+  
+  const cliDb = new Database(dbPath)
+  const targetKey = acc.authMethod === 'idc' 
+    ? 'kirocli:odic:token' 
+    : 'kirocli:social:token'
+  
+  const row = rows.find(r => r.key === targetKey || r.key.endsWith(targetKey))
+  if (row) {
+    const data = JSON.parse(row.value)
+    data.access_token = acc.accessToken
+    data.refresh_token = acc.refreshToken
+    data.expires_at = new Date(acc.expiresAt).toISOString()
+    cliDb.prepare('UPDATE auth_kv SET value = ? WHERE key = ?')
+      .run(JSON.stringify(data), row.key)
+  }
+}
+```
+
+<Note>
+This keeps `kiro-cli` and OpenCode in sync when tokens are refreshed by either tool.
+</Note>
+
+## Placeholder Email Handling
+
+If the plugin cannot fetch the real email during sync (e.g., offline or API error), it creates a placeholder:
+
+```typescript
+// From kiro-cli-parser.ts:72-81
+export function makePlaceholderEmail(
+  authMethod: string,
+  region: string,
+  clientId?: string,
+  profileArn?: string
+): string {
+  const seed = `${authMethod}:${region}:${clientId || ''}:${profileArn || ''}`
+  const h = createHash('sha256').update(seed).digest('hex').slice(0, 16)
+  return `${authMethod}-placeholder+${h}@awsapps.local`
+}
+```
+
+Example:
+```
+idc-placeholder+a1b2c3d4e5f6g7h8@awsapps.local
+```
+
+The plugin replaces this with the real email once usage/email lookup succeeds.
+
+## Kiro CLI Commands
+
+Useful `kiro-cli` commands for managing authentication:
+
+### Login
+
+```bash
+kiro-cli login
+```
+
+Authenticate with AWS Builder ID, IAM Identity Center, or social OAuth (Google/GitHub).
+
+### Select Profile (Identity Center)
+
+```bash
+kiro-cli profile
+```
+
+Select an AWS Q Developer profile. This sets the active profile ARN in the database.
+
+### Check Status
+
+```bash
+kiro-cli status
+```
+
+View current authentication status and active profile.
+
+### Logout
+
+```bash
+kiro-cli logout
+```
+
+Remove authentication tokens from the database.
+
+## Google/GitHub OAuth Workaround
+
+If you authenticated via `kiro-cli login` using **Google** or **GitHub OAuth** (not AWS Builder ID or IAM Identity Center), the plugin's sync may never trigger.
+
+<Warning>
+This happens because OpenCode requires a `kiro` entry in `auth.json` before making API requests, but the plugin loader only runs when a request is made.
+</Warning>
+
+### Solution: Add Placeholder Entry
+
+Add a minimal placeholder entry to `~/.local/share/opencode/auth.json`:
+
+```json
+{
+  "kiro": {
+    "type": "api",
+    "key": "placeholder"
+  }
+}
+```
+
+**On Linux/macOS:**
+```bash
+~/.local/share/opencode/auth.json
+```
+
+**On Windows:**
+```powershell
+%LOCALAPPDATA%\opencode\auth.json
+```
+
+After adding this, OpenCode will:
+
+1. Treat the provider as connected
+2. Trigger the plugin loader on startup
+3. Run the kiro-cli sync to populate `kiro.db` with your actual tokens
+
+<Note>
+The placeholder values (`type: "api"`, `key: "placeholder"`) are not used for API calls. The plugin uses tokens from `kiro.db` instead.
+</Note>
+
+### Prerequisites
+
+Ensure these conditions are met:
+
+1. `auto_sync_kiro_cli` is `true` in `~/.config/opencode/kiro.json`
+2. `kiro-cli login` succeeds (tokens exist in the `kiro-cli` database)
+3. The placeholder entry is present in `auth.json`
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Error: No accounts">
+    This happens when the plugin has no records in `kiro.db`.
+    
+    **Solution:**
+    
+    1. Ensure `kiro-cli login` succeeds
+    2. Verify `auto_sync_kiro_cli` is `true` in `~/.config/opencode/kiro.json`
+    3. Check that the `kiro-cli` database exists at the expected path
+    4. Retry the request; the plugin attempts sync when zero accounts are detected
+  </Accordion>
+  
+  <Accordion title="Plugin sync never runs (Google/GitHub OAuth)">
+    See the [Google/GitHub OAuth Workaround](#google-github-oauth-workaround) section above.
+  </Accordion>
+  
+  <Accordion title="Sync imports but email is placeholder">
+    This is normal if the plugin cannot fetch the real email during sync (e.g., offline, token expired).
+    
+    The plugin will replace the placeholder email with the real email once usage/email lookup succeeds during the first API request.
+  </Accordion>
+  
+  <Accordion title="Error: SQLITE_BUSY">
+    The `kiro-cli` database may be locked by another process.
+    
+    The plugin sets `PRAGMA busy_timeout = 5000` to wait up to 5 seconds:
+    
+    ```typescript
+    cliDb.run('PRAGMA busy_timeout = 5000')
+    ```
+    
+    If the error persists, close `kiro-cli` and retry.
+  </Accordion>
+  
+  <Accordion title="Imported account shows as unhealthy">
+    If the imported token is expired or invalid, the account may be marked unhealthy after the first request.
+    
+    **Solution:**
+    
+    1. Run `kiro-cli login` to refresh the token
+    2. Restart OpenCode to re-sync
+    3. Alternatively, run `opencode auth login` to authenticate directly
+  </Accordion>
+</AccordionGroup>
+
+## Configuration
+
+Control sync behavior in `~/.config/opencode/kiro.json`:
+
+```json
+{
+  "auto_sync_kiro_cli": true
+}
+```
+
+Set to `false` to disable automatic sync:
+
+```json
+{
+  "auto_sync_kiro_cli": false
+}
+```
+
+<Note>
+Disabling sync means you must authenticate manually via `opencode auth login`.
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="AWS Builder ID" icon="user" href="/auth/builder-id">
+    Authenticate manually with AWS Builder ID
+  </Card>
+  
+  <Card title="Configuration" icon="gear" href="/config/overview">
+    Explore advanced configuration options
+  </Card>
+</CardGroup>

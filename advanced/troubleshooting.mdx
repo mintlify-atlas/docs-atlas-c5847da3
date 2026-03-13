@@ -1,0 +1,406 @@
+---
+title: Troubleshooting
+description: Common issues and solutions for the OpenCode Kiro Auth plugin
+---
+
+This guide covers common issues you may encounter with the Kiro Auth plugin and their solutions.
+
+## Common Issues
+
+<AccordionGroup>
+
+<Accordion title="Error: Status: 403 (AccessDeniedException / User is not authorized)">
+
+### Problem
+
+You receive a 403 AccessDeniedException error when using **IAM Identity Center** (a custom Start URL).
+
+### Cause
+
+The Q Developer / CodeWhisperer APIs typically require a **profile ARN** when using IAM Identity Center authentication.
+
+### Solution
+
+This plugin reads the active profile ARN from your local `kiro-cli` database (`state.key = api.codewhisperer.profile`) and sends it as `profileArn`.
+
+To fix this issue:
+
+<Steps>
+  <Step title="Select a profile in Kiro CLI">
+    Run `kiro-cli profile` and select a profile (e.g. `QDevProfile-us-east-1`).
+  </Step>
+  
+  <Step title="Re-authenticate">
+    Retry `opencode auth login` or restart OpenCode so it re-syncs with the Kiro CLI database.
+  </Step>
+</Steps>
+
+<Note>
+If `kiro-cli` is installed and you've selected a profile once, the plugin auto-detects it. Otherwise, you can manually set `idc_profile_arn` in `~/.config/opencode/kiro.json`.
+</Note>
+
+</Accordion>
+
+<Accordion title="Error: No accounts">
+
+### Problem
+
+You receive an error stating "No accounts" when trying to use the plugin.
+
+### Cause
+
+This happens when the plugin has no records in `~/.config/opencode/kiro.db`.
+
+### Solution
+
+<Steps>
+  <Step title="Verify Kiro CLI login">
+    Ensure `kiro-cli login` succeeds and you're authenticated.
+  </Step>
+  
+  <Step title="Check auto-sync configuration">
+    Ensure `auto_sync_kiro_cli` is set to `true` in `~/.config/opencode/kiro.json`.
+  </Step>
+  
+  <Step title="Retry the request">
+    The plugin will attempt a Kiro CLI sync when it detects zero accounts. Simply retry your request.
+  </Step>
+</Steps>
+
+</Accordion>
+
+<Accordion title="Note: /connect vs opencode auth login">
+
+### When to Use Each Command
+
+If you need to enter provider-specific values for an OAuth login (like IAM Identity Center Start URL / region), use `opencode auth login`.
+
+### Why This Matters
+
+The current TUI `/connect` flow may not display plugin OAuth prompts, so it can't collect those inputs.
+
+<Info>
+For IDC/SSO (OIDC): the plugin may temporarily create an account with a placeholder email if it cannot fetch the real email during sync (e.g. offline). It will replace it with the real email once usage/email lookup succeeds.
+</Info>
+
+</Accordion>
+
+<Accordion title="Kiro CLI sync never runs (Google/GitHub OAuth)">
+
+### Problem
+
+If you authenticated via `kiro-cli login` using Google or GitHub OAuth (not AWS Builder ID or IAM Identity Center), the plugin's sync may never trigger.
+
+### Cause
+
+This happens because OpenCode requires a kiro entry in `auth.json` before making API requests, but the plugin loader only runs when a request is made.
+
+### Solution
+
+Add a minimal placeholder entry to `~/.local/share/opencode/auth.json`:
+
+```json
+{
+  "kiro": {
+    "type": "api",
+    "key": "placeholder"
+  }
+}
+```
+
+After adding this:
+- OpenCode will treat the provider as connected
+- The plugin loader will trigger
+- The kiro-cli sync will populate `kiro.db` with your actual tokens
+- The placeholder values are not used for API calls
+
+<Warning>
+Ensure `auto_sync_kiro_cli` is `true` in `~/.config/opencode/kiro.json` and that `kiro-cli login` succeeds before applying this workaround.
+</Warning>
+
+</Accordion>
+
+<Accordion title="Error: ERR_INVALID_URL">
+
+### Error Message
+
+```
+TypeError [ERR_INVALID_URL]: "undefined/chat/completions" cannot be parsed as a URL
+```
+
+### Problem
+
+This error indicates an issue with your authentication configuration.
+
+### Solution
+
+Check your `auth.json` file in `~/.local/share/opencode`. It should look like this:
+
+```json
+{
+  "kiro": {
+    "type": "api",
+    "key": "whatever"
+  }
+}
+```
+
+Ensure the `kiro` entry exists and has the correct structure.
+
+</Accordion>
+
+<Accordion title="HTTP 400: Context too long">
+
+### Problem
+
+You receive a 400 error when sending requests with large context.
+
+### Automatic Recovery
+
+The plugin includes **Gradual Context Truncation** that automatically handles this:
+
+- When a 400 error occurs, the plugin reduces context size by 20%
+- It retries the request with the reduced context
+- This continues until the request succeeds or the reduction factor falls below 40%
+
+### What You'll See
+
+You'll receive a toast notification:
+```
+Context too long. Retrying with 80%...
+```
+
+The plugin will automatically handle this without requiring manual intervention.
+
+<Note>
+See error-handler.ts:49-56 for the implementation details.
+</Note>
+
+</Accordion>
+
+<Accordion title="HTTP 401: Unauthorized">
+
+### Problem
+
+You receive a 401 unauthorized error.
+
+### Automatic Recovery
+
+The plugin automatically retries 401 errors up to `rate_limit_max_retries` times (default: 3).
+
+### Manual Solution
+
+If the issue persists:
+
+<Steps>
+  <Step title="Refresh your authentication">
+    Run `opencode auth login` to re-authenticate.
+  </Step>
+  
+  <Step title="Check token expiration">
+    Your token may have expired. The plugin automatically refreshes tokens with a 120-second buffer (configurable via `token_expiry_buffer_ms`).
+  </Step>
+</Steps>
+
+</Accordion>
+
+<Accordion title="HTTP 429: Rate Limited">
+
+### Problem
+
+You're hitting rate limits on your account.
+
+### Automatic Recovery
+
+The plugin includes **Intelligent Account Rotation** and automatically:
+
+1. Reads the `retry-after` header (default: 60 seconds if not provided)
+2. Marks the account as rate-limited
+3. Switches to another account if you have multiple accounts configured
+4. If only one account exists, waits for the rate limit period to expire
+
+### What You'll See
+
+```
+Rate limited. Waiting 60s...
+```
+
+### Configure Multiple Accounts
+
+To avoid rate limit issues, authenticate with multiple accounts. The plugin will automatically rotate between them based on the `account_selection_strategy` (default: `lowest-usage`).
+
+<Note>
+See error-handler.ts:101-112 for the rate limit handling implementation.
+</Note>
+
+</Accordion>
+
+<Accordion title="HTTP 402/403: Quota Exhausted or Forbidden">
+
+### Problem
+
+You receive a 402 (quota exhausted) or 403 (forbidden) error.
+
+### Automatic Recovery
+
+If you have multiple accounts configured:
+
+1. The plugin marks the account as unhealthy
+2. Automatically switches to another healthy account
+3. Continues the request without manual intervention
+
+### Account Suspension
+
+If the error reason is `TEMPORARILY_SUSPENDED`, the account is permanently marked as unhealthy (fail count set to 10) and won't be used until manually reset.
+
+### Manual Solution
+
+If you only have one account:
+- Add additional accounts via `opencode auth login` or `kiro-cli login`
+- Wait for your quota to reset (typically daily or monthly depending on your plan)
+
+</Accordion>
+
+<Accordion title="HTTP 500: Internal Server Error">
+
+### Problem
+
+The AWS API returns a 500 internal server error.
+
+### Automatic Recovery
+
+The plugin implements exponential backoff:
+
+1. Retries up to 5 times per account
+2. Delay increases exponentially: 1s, 2s, 4s, 8s, 16s
+3. After 5 failures, marks the account as unhealthy and switches to another account
+
+### What You'll See
+
+```
+Server Error (500): [error message]. Retrying in 2s...
+```
+
+Or after 5 attempts:
+
+```
+Server Error (500): [error message]. Marking account as unhealthy and switching...
+```
+
+<Note>
+See error-handler.ts:66-99 for the server error handling implementation.
+</Note>
+
+</Accordion>
+
+<Accordion title="Network errors (ECONNRESET, ETIMEDOUT, etc.)">
+
+### Problem
+
+You encounter network connectivity issues like connection reset or timeout errors.
+
+### Automatic Recovery
+
+The plugin automatically detects network errors and:
+
+1. Retries up to `rate_limit_max_retries` times (default: 3)
+2. Uses exponential backoff: delay × 2^retry_count
+3. Shows toast notifications for each retry attempt
+
+### What You'll See
+
+```
+Network error. Retrying in 5s...
+```
+
+### Detected Network Errors
+
+The plugin detects these error patterns:
+- `ECONNRESET`
+- `ETIMEDOUT`
+- `ENOTFOUND`
+- `network`
+- `fetch failed`
+
+<Note>
+See error-handler.ts:146-161 for the network error handling implementation.
+</Note>
+
+</Accordion>
+
+</AccordionGroup>
+
+## Debugging Tips
+
+### Enable API Request Logging
+
+For detailed debugging, enable API request logging in `~/.config/opencode/kiro.json`:
+
+```json
+{
+  "enable_log_api_request": true
+}
+```
+
+This logs:
+- Full request details (headers, body, URL)
+- Response status and headers
+- Error messages and stack traces
+- Account rotation decisions
+
+<Warning>
+This setting logs sensitive information including tokens. Only enable it for debugging purposes and disable it afterward.
+</Warning>
+
+### Check Database State
+
+Your account data is stored in SQLite:
+
+**Linux/macOS:** `~/.config/opencode/kiro.db`  
+**Windows:** `%APPDATA%\opencode\kiro.db`
+
+You can inspect this database with any SQLite browser to view:
+- Active accounts and their email addresses
+- Token expiration times
+- Usage statistics
+- Rate limit status
+- Account health (fail counts)
+
+### Configuration File Locations
+
+**Linux/macOS:**
+- Database: `~/.config/opencode/kiro.db`
+- Plugin Config: `~/.config/opencode/kiro.json`
+- Auth Config: `~/.local/share/opencode/auth.json`
+
+**Windows:**
+- Database: `%APPDATA%\opencode\kiro.db`
+- Plugin Config: `%APPDATA%\opencode\kiro.json`
+- Auth Config: `%LOCALAPPDATA%\opencode\auth.json`
+
+### Verify Kiro CLI Installation
+
+If auto-sync isn't working:
+
+```bash
+# Check if kiro-cli is installed
+kiro-cli --version
+
+# Check current login status
+kiro-cli status
+
+# Check active profile (for IAM Identity Center)
+kiro-cli profile
+```
+
+## Getting Help
+
+If you continue to experience issues:
+
+1. Enable `enable_log_api_request` for detailed logs
+2. Check the OpenCode console output for error messages
+3. Verify your configuration in `~/.config/opencode/kiro.json`
+4. Open an issue on the [GitHub repository](https://github.com/tickernelz/opencode-kiro-auth) with:
+   - Error messages (redact sensitive information)
+   - Your configuration (redact credentials)
+   - Steps to reproduce the issue
